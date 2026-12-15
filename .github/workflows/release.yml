@@ -28,7 +28,7 @@ jobs:
           node-version: "22"
 
       - name: Install Linux build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev nsis
 
       - name: Install Wails CLI
         run: |
@@ -40,6 +40,9 @@ jobs:
       # as a local `make build-all`.
       - name: Build
         run: make build-all
+
+      - name: Build Windows installer
+        run: make build-installer
 
       - name: Rename binaries for the release
         run: |
@@ -91,5 +94,6 @@ jobs:
           gh release create "${{ github.ref_name }}" \
             bin/go-countdown-linux-amd64 \
             bin/go-countdown-windows-amd64.exe \
+            bin/go-countdown-amd64-installer.exe \
             --title "${{ github.ref_name }}" \
             --notes-file release-notes.md

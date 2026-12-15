@@ -1,4 +1,4 @@
-import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo } from '../wailsjs/go/app/App';
+import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo, CheckForUpdate } from '../wailsjs/go/app/App';
 import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 
 const timerRows = document.getElementById('timer-rows');
@@ -309,3 +309,17 @@ timerForm.addEventListener('submit', async (ev) => {
 EventsOn('timers:updated', setTimers);
 GetTimers().then(setTimers);
 setInterval(tick, 1000);
+
+// Update check runs once at startup. Failures (offline, rate limit) are
+// ignored on purpose — nothing here is worth interrupting the user for.
+CheckForUpdate()
+    .then((info) => {
+        if (!info.available) return;
+        document.getElementById('update-text').textContent = `Version ${info.latest} is available.`;
+        document.getElementById('update-open-btn').onclick = () => BrowserOpenURL(info.url);
+        document.getElementById('update-dismiss-btn').onclick = () => {
+            document.getElementById('update-banner').hidden = true;
+        };
+        document.getElementById('update-banner').hidden = false;
+    })
+    .catch(() => {});

@@ -9,5 +9,12 @@
   "author": {
     "name": "Andrei Shokhin",
     "email": "68422048+ashokhin@users.noreply.github.com"
+  },
+  "info": {
+    "companyName": "Andrei Shokhin",
+    "productName": "Countdown Timers",
+    "productVersion": "0.0.0",
+    "copyright": "Copyright © 2026 Andrei Shokhin",
+    "comments": "Desktop countdown timers"
   }
 }

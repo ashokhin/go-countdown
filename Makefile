@@ -16,7 +16,14 @@ LINUX_TAGS := webkit2_41
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/ashokhin/go-countdown/internal/app.Version=$(VERSION)
 
-.PHONY: build build-linux build-windows build-all run clean test vet
+# The installer's numeric-only X.Y.Z version (NSIS's VIProductVersion rejects
+# anything else), taken from VERSION; 0.0.0 for untagged/dev builds.
+NSIS_VERSION := $(shell echo '$(VERSION)' | grep -oE '^v?[0-9]+\.[0-9]+\.[0-9]+' | sed 's/^v//' || true)
+ifeq ($(NSIS_VERSION),)
+NSIS_VERSION := 0.0.0
+endif
+
+.PHONY: build build-linux build-windows build-installer build-all run clean test vet
 
 build: build-all
 
@@ -39,6 +46,17 @@ build-windows:
 	mkdir -p $(BIN_DIR)
 	$(WAILS) build -platform windows/amd64 -ldflags "$(LDFLAGS)" -o $(BINARY).exe
 	mv build/bin/$(BINARY).exe $(BIN_DIR)/$(BINARY).exe
+
+# Windows NSIS installer (needs `makensis` on PATH, e.g. apt install nsis).
+# `wails build -nsis` regenerates build/windows/installer/wails_tools.nsh and
+# builds an installer, but stamps it with wails.json's static productVersion;
+# the second makensis call rebuilds it with the real tag-derived version (the
+# nsh's !ifndef defaults let -D flags override them, per project.nsi's docs).
+build-installer:
+	mkdir -p $(BIN_DIR)
+	$(WAILS) build -platform windows/amd64 -nsis -ldflags "$(LDFLAGS)" -o $(BINARY).exe
+	cd build/windows/installer && makensis -DINFO_PRODUCTVERSION=$(NSIS_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
+	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-amd64-installer.exe
 
 build-all: build-linux build-windows
 
