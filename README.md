@@ -84,6 +84,7 @@ make           # -> bin/go-countdown and bin/go-countdown.exe (both platforms)
 make build-linux   # Linux only
 make build-windows # Windows only
 make build-installer # Windows per-user installer (needs makensis, e.g. apt install nsis)
+make build-deb        # Debian/Ubuntu package (needs nfpm)
 make run            # build + launch
 make test            # go test ./...
 ```
@@ -94,6 +95,15 @@ reload, plus a browser-devtools bridge at http://localhost:34115).
 Timers are saved to `$XDG_CONFIG_HOME/wails-timer/events.json` (or the OS
 equivalent via `os.UserConfigDir`).
 
+## Installing on Linux
+
+Download `go-countdown-linux-amd64.deb` from the latest release and install
+it (`sudo apt install ./go-countdown-linux-amd64.deb`); apt pulls in the
+`webkit2gtk-4.1` and GTK3 runtime libraries and the app appears in the
+application menu. Other distros can run the plain `go-countdown-linux-amd64`
+binary, given those libraries are installed. The in-app update banner only
+links to the release page on Linux — updating is up to the package manager.
+
 ## Versioning & releases
 
 The version shown in the app's About dialog comes from the nearest git tag
@@ -103,7 +113,7 @@ Makefile — see `VERSION`/`LDFLAGS` there and `Version` in
 no tag yet, or outside a git checkout entirely, falls back to `dev`.
 
 Pushing a `vX.Y.Z` tag triggers [`release.yml`](.github/workflows/release.yml),
-which builds the Linux binary and the Windows installer
+which builds the Linux binary, a `.deb` package, and the Windows installer
 (`go-countdown-windows-amd64-installer.exe`, the only Windows asset) and
 publishes them as a GitHub Release:
 

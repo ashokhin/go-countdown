@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Countdown Timers
+Comment=Desktop countdown timers
+Exec=/usr/bin/go-countdown
+Icon=go-countdown
+Terminal=false
+Categories=Utility;

@@ -33,10 +33,11 @@ jobs:
       - name: Install Wails CLI
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Build Linux binary
-        run: make build-linux
+      - name: Build Linux binary and .deb package
+        run: make build-deb
 
       # Windows ships only as the installer (it is also what in-app updates
       # download), so there is no separate portable .exe in the release.
@@ -93,6 +94,7 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" \
             bin/go-countdown-linux-amd64 \
+            bin/go-countdown-linux-amd64.deb \
             bin/go-countdown-windows-amd64-installer.exe \
             --title "${{ github.ref_name }}" \
             --notes-file release-notes.md

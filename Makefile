@@ -1,6 +1,7 @@
 WAILS := $(shell which wails 2>/dev/null || echo $(HOME)/go/bin/wails)
 BIN_DIR := ./bin
 BINARY := go-countdown
+NFPM := $(shell which nfpm 2>/dev/null || echo $(HOME)/go/bin/nfpm)
 
 # Linux needs the app compiled against the system's webkit2gtk headers.
 # Ubuntu 24.04+ only ships the 4.1 dev package (4.0 was dropped), so builds
@@ -16,14 +17,14 @@ LINUX_TAGS := webkit2_41
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/ashokhin/go-countdown/internal/app.Version=$(VERSION)
 
-# The installer's numeric-only X.Y.Z version (NSIS's VIProductVersion rejects
-# anything else), taken from VERSION; 0.0.0 for untagged/dev builds.
-NSIS_VERSION := $(shell echo '$(VERSION)' | grep -oE '^v?[0-9]+\.[0-9]+\.[0-9]+' | sed 's/^v//' || true)
-ifeq ($(NSIS_VERSION),)
-NSIS_VERSION := 0.0.0
+# Numeric-only X.Y.Z version taken from VERSION (NSIS's VIProductVersion and
+# deb versions reject anything else); 0.0.0 for untagged/dev builds.
+PKG_VERSION := $(shell echo '$(VERSION)' | grep -oE '^v?[0-9]+\.[0-9]+\.[0-9]+' | sed 's/^v//' || true)
+ifeq ($(PKG_VERSION),)
+PKG_VERSION := 0.0.0
 endif
 
-.PHONY: build build-linux build-windows build-installer build-all run clean test vet
+.PHONY: build build-linux build-windows build-installer build-deb build-all run clean test vet
 
 build: build-all
 
@@ -58,8 +59,14 @@ build-windows:
 build-installer:
 	mkdir -p $(BIN_DIR)
 	$(WAILS) build -platform windows/amd64 -nsis -installscope user -ldflags "$(LDFLAGS)" -o $(BINARY).exe
-	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(NSIS_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
+	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(PKG_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
 	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-windows-amd64-installer.exe
+
+# Debian/Ubuntu package (needs nfpm: go install
+# github.com/goreleaser/nfpm/v2/cmd/nfpm@latest). Depends on the system's
+# webkit2gtk 4.1, matching the webkit2_41 build tag above.
+build-deb: build-linux
+	VERSION=$(PKG_VERSION) $(NFPM) package -f build/linux/nfpm.yaml -p deb -t $(BIN_DIR)/$(BINARY)-linux-amd64.deb
 
 build-all: build-linux build-windows
 
