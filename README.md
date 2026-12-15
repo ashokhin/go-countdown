@@ -17,6 +17,8 @@ a plain HTML/CSS/JS frontend.
 - Confirmation before delete, expired timers highlighted
 - System notification when a timer expires
 - Window size and font-size zoom remembered between launches
+- Update check at startup: a banner offers new releases. On Windows, **Install**
+  downloads the installer, verifies its SHA256 and updates in place
 - Cross-platform build (Linux native, Windows cross-compiled with no extra
   toolchain), with a custom app icon embedded in both the running window and
   the built binary itself
@@ -36,6 +38,14 @@ a plain HTML/CSS/JS frontend.
   second.
 - **Notifications**: `runtime.SendNotification` is a native OS call Go makes
   directly; the frontend has no way to trigger it itself.
+- **Updates**: `CheckForUpdate` asks the GitHub API for the latest release
+  once at startup. On Windows, `InstallUpdate` downloads the release's
+  `*-amd64-installer.exe`, checks it against the SHA256 digest GitHub
+  reports for the asset (nothing is run on a mismatch, a foreign URL or a
+  missing digest), starts it with `/S` and quits the app. The installer
+  waits for the old exe to unlock, installs, and relaunches the app. Other
+  platforms just get a link to the release page. See
+  [`internal/app/update.go`](internal/app/update.go).
 
 ## Layout
 
@@ -46,6 +56,7 @@ go-countdown/
 │   ├── app.go                 bound API (App struct) + notification ticker
 │   ├── timer.go                  timer data model
 │   ├── storage.go                   load/save timers (atomic file writes)
+│   ├── update.go                      release check + Windows self-update
 │   └── prefs.go                        window-size persistence
 ├── assets/                               icon source (svg/png)
 ├── build/                                  Wails-managed platform resources (icons, manifests)
@@ -64,7 +75,7 @@ actual behavior lives in `internal/app`, bound into the frontend as
 
 ## Build & run
 
-Requires Go 1.25+, Node.js/npm, the [Wails CLI](https://wails.io/docs/gettingstarted/installation),
+Requires Go 1.26+, Node.js/npm, the [Wails CLI](https://wails.io/docs/gettingstarted/installation),
 and on Linux the `webkit2gtk-4.1` dev package. Windows cross-builds need no
 extra toolchain — Wails talks to WebView2 via pure-Go syscalls.
 
@@ -72,6 +83,7 @@ extra toolchain — Wails talks to WebView2 via pure-Go syscalls.
 make           # -> bin/go-countdown and bin/go-countdown.exe (both platforms)
 make build-linux   # Linux only
 make build-windows # Windows only
+make build-installer # Windows per-user installer (needs makensis, e.g. apt install nsis)
 make run            # build + launch
 make test            # go test ./...
 ```
@@ -91,12 +103,19 @@ Makefile — see `VERSION`/`LDFLAGS` there and `Version` in
 no tag yet, or outside a git checkout entirely, falls back to `dev`.
 
 Pushing a `vX.Y.Z` tag triggers [`release.yml`](.github/workflows/release.yml),
-which builds both platforms and publishes them as a GitHub Release:
+which builds both platforms plus the Windows installer
+(`go-countdown-amd64-installer.exe`) and publishes them as a GitHub Release:
 
 ```sh
 git tag v1.1.0
 git push origin v1.1.0
 ```
+
+The installer is per-user (`%LOCALAPPDATA%\Programs\Countdown Timers`, no UAC
+prompt) and is stamped with the tag's `X.Y.Z`. Run by hand it shows the usual
+wizard; the in-app updater runs it silently (`/S`) and it relaunches the app
+afterwards. In-app updates need the installer to be attached to the release,
+so keep that asset name when changing the release workflow.
 
 [`ci.yml`](.github/workflows/ci.yml) runs `go vet`/`go test` on every push
 and pull request against `main`.
