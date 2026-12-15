@@ -94,6 +94,23 @@ Section
 
     SetOutPath $INSTDIR
 
+    # An in-app update (installer started with /S while the old app is
+    # still shutting down) can find the old exe still locked. Wait for it to
+    # go away (up to ~10 s) instead of failing the whole install on it.
+    StrCpy $0 0
+    wait_unlocked:
+        IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" 0 unlocked
+        ClearErrors
+        Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
+        IfErrors 0 unlocked
+        IntOp $0 $0 + 1
+        ${If} $0 >= 20
+            Goto unlocked
+        ${EndIf}
+        Sleep 500
+        Goto wait_unlocked
+    unlocked:
+
     !insertmacro wails.files
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -103,6 +120,12 @@ Section
     !insertmacro wails.associateCustomProtocols
 
     !insertmacro wails.writeUninstaller
+
+    # A silent install is an in-app update: bring the app back up, since
+    # without the wizard's Finish page nobody is there to start it.
+    ${If} ${Silent}
+        Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+    ${EndIf}
 SectionEnd
 
 Section "uninstall"

@@ -52,10 +52,13 @@ build-windows:
 # builds an installer, but stamps it with wails.json's static productVersion;
 # the second makensis call rebuilds it with the real tag-derived version (the
 # nsh's !ifndef defaults let -D flags override them, per project.nsi's docs).
+# The install scope is per-user (%LOCALAPPDATA%\Programs, no UAC prompt, like
+# Chrome/Telegram); WAILS_INSTALL_SCOPE and REQUEST_EXECUTION_LEVEL must be
+# repeated on the second call, which otherwise falls back to machine-wide.
 build-installer:
 	mkdir -p $(BIN_DIR)
-	$(WAILS) build -platform windows/amd64 -nsis -ldflags "$(LDFLAGS)" -o $(BINARY).exe
-	cd build/windows/installer && makensis -DINFO_PRODUCTVERSION=$(NSIS_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
+	$(WAILS) build -platform windows/amd64 -nsis -installscope user -ldflags "$(LDFLAGS)" -o $(BINARY).exe
+	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(NSIS_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
 	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-amd64-installer.exe
 
 build-all: build-linux build-windows

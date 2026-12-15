@@ -10,7 +10,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +26,19 @@ const (
 	installerAssetSuffix = "-amd64-installer.exe"
 	maxInstallerSize     = 256 << 20
 )
+
+// installSupported: only Windows has an installer; elsewhere the update
+// banner just links to the release page.
+var installSupported = goruntime.GOOS == "windows"
+
+// launchInstaller starts the downloaded installer silently (/S). It is a
+// per-user installer (no admin rights needed, see the Makefile's
+// build-installer), so a plain process start is enough — no UAC elevation.
+// The installer outlives this process, waits for the old exe to unlock, and
+// relaunches the app when done (see build/windows/installer/project.nsi).
+func launchInstaller(path string) error {
+	return exec.Command(path, "/S").Start()
+}
 
 // installerAsset is the release's Windows installer, as found by
 // CheckForUpdate and later downloaded by InstallUpdate. SHA256 comes from
@@ -125,7 +140,7 @@ func pickInstaller(assets []releaseAsset) *installerAsset {
 }
 
 // InstallUpdate downloads the installer found by the last CheckForUpdate,
-// verifies its SHA256, launches it (elevated) and quits the app so the
+// verifies its SHA256, launches it and quits the app so the
 // installer can replace the files.
 func (a *App) InstallUpdate() error {
 	a.mu.Lock()
