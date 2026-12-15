@@ -35,19 +35,19 @@ jobs:
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      # Builds both platforms into ./bin — Windows needs no extra
-      # toolchain since Wails talks to WebView2 via pure-Go syscalls, same
-      # as a local `make build-all`.
-      - name: Build
-        run: make build-all
+      - name: Build Linux binary
+        run: make build-linux
 
+      # Windows ships only as the installer (it is also what in-app updates
+      # download), so there is no separate portable .exe in the release.
+      # Wails talks to WebView2 via pure-Go syscalls, so this
+      # cross-compiles from Linux with no extra toolchain besides nsis.
       - name: Build Windows installer
         run: make build-installer
 
       - name: Rename binaries for the release
         run: |
           mv bin/go-countdown bin/go-countdown-linux-amd64
-          mv bin/go-countdown.exe bin/go-countdown-windows-amd64.exe
 
       # A tag can be force-moved to a different commit and re-pushed (e.g.
       # after fixing something CI caught) — this reruns the workflow for
@@ -93,7 +93,6 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" \
             bin/go-countdown-linux-amd64 \
-            bin/go-countdown-windows-amd64.exe \
-            bin/go-countdown-amd64-installer.exe \
+            bin/go-countdown-windows-amd64-installer.exe \
             --title "${{ github.ref_name }}" \
             --notes-file release-notes.md

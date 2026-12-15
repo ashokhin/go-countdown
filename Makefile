@@ -59,7 +59,7 @@ build-installer:
 	mkdir -p $(BIN_DIR)
 	$(WAILS) build -platform windows/amd64 -nsis -installscope user -ldflags "$(LDFLAGS)" -o $(BINARY).exe
 	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(NSIS_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
-	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-amd64-installer.exe
+	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-windows-amd64-installer.exe
 
 build-all: build-linux build-windows
 

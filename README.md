@@ -103,8 +103,9 @@ Makefile — see `VERSION`/`LDFLAGS` there and `Version` in
 no tag yet, or outside a git checkout entirely, falls back to `dev`.
 
 Pushing a `vX.Y.Z` tag triggers [`release.yml`](.github/workflows/release.yml),
-which builds both platforms plus the Windows installer
-(`go-countdown-amd64-installer.exe`) and publishes them as a GitHub Release:
+which builds the Linux binary and the Windows installer
+(`go-countdown-windows-amd64-installer.exe`, the only Windows asset) and
+publishes them as a GitHub Release:
 
 ```sh
 git tag v1.1.0

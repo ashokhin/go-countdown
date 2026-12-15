@@ -39,8 +39,8 @@ const goodSum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85
 
 func TestPickInstaller(t *testing.T) {
 	good := releaseAsset{
-		Name:   "go-countdown-amd64-installer.exe",
-		URL:    releaseDownloadPref + "v1.2.0/go-countdown-amd64-installer.exe",
+		Name:   "go-countdown-windows-amd64-installer.exe",
+		URL:    releaseDownloadPref + "v1.2.0/go-countdown-windows-amd64-installer.exe",
 		Digest: "sha256:" + goodSum,
 	}
 	tests := []struct {
