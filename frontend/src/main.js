@@ -1,4 +1,4 @@
-import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo, CheckForUpdate } from '../wailsjs/go/app/App';
+import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo, CheckForUpdate, InstallUpdate } from '../wailsjs/go/app/App';
 import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
 
 const timerRows = document.getElementById('timer-rows');
@@ -315,11 +315,33 @@ setInterval(tick, 1000);
 CheckForUpdate()
     .then((info) => {
         if (!info.available) return;
-        document.getElementById('update-text').textContent = `Version ${info.latest} is available.`;
-        document.getElementById('update-open-btn').onclick = () => BrowserOpenURL(info.url);
+        const banner = document.getElementById('update-banner');
+        const text = document.getElementById('update-text');
+        const installBtn = document.getElementById('update-install-btn');
+        const openBtn = document.getElementById('update-open-btn');
+
+        text.textContent = `Version ${info.latest} is available.`;
+        openBtn.onclick = () => BrowserOpenURL(info.url);
         document.getElementById('update-dismiss-btn').onclick = () => {
-            document.getElementById('update-banner').hidden = true;
+            banner.hidden = true;
         };
-        document.getElementById('update-banner').hidden = false;
+
+        if (info.canInstall) {
+            // On success the backend launches the installer and quits the
+            // app, so this only needs to handle the failure path.
+            installBtn.hidden = false;
+            openBtn.textContent = 'Release page';
+            installBtn.onclick = async () => {
+                installBtn.disabled = true;
+                text.textContent = `Downloading ${info.latest}…`;
+                try {
+                    await InstallUpdate();
+                } catch (err) {
+                    text.textContent = `Update failed: ${err}`;
+                    installBtn.disabled = false;
+                }
+            };
+        }
+        banner.hidden = false;
     })
     .catch(() => {});

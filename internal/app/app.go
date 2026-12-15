@@ -31,6 +31,8 @@ type App struct {
 	ctx    context.Context
 	mu     sync.Mutex
 	events []TimerEvent
+	// installer is set by CheckForUpdate, consumed by InstallUpdate.
+	installer *installerAsset
 }
 
 // New constructs a backend ready to be passed to wails.Run's OnStartup/Bind.

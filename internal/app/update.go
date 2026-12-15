@@ -2,21 +2,55 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const latestReleaseAPI = "https://api.github.com/repos/ashokhin/go-countdown/releases/latest"
+const (
+	latestReleaseAPI     = "https://api.github.com/repos/ashokhin/go-countdown/releases/latest"
+	releaseDownloadPref  = "https://github.com/ashokhin/go-countdown/releases/download/"
+	installerAssetSuffix = "-amd64-installer.exe"
+	maxInstallerSize     = 256 << 20
+)
+
+// installerAsset is the release's Windows installer, as found by
+// CheckForUpdate and later downloaded by InstallUpdate. SHA256 comes from
+// the digest GitHub computes for every release asset, so it is not
+// something an attacker who only swaps the file in the release can fake
+// without also controlling GitHub's API response.
+type installerAsset struct {
+	Name   string
+	URL    string
+	SHA256 string
+}
+
+type releaseAsset struct {
+	Name   string `json:"name"`
+	URL    string `json:"browser_download_url"`
+	Digest string `json:"digest"`
+}
 
 // UpdateInfo is what the frontend's update banner needs (see CheckForUpdate).
 type UpdateInfo struct {
 	Available bool   `json:"available"`
 	Latest    string `json:"latest"`
 	URL       string `json:"url"`
+	// CanInstall is true when InstallUpdate can run: a Windows build and a
+	// verifiable installer attached to the release. Otherwise the frontend
+	// falls back to opening the release page.
+	CanInstall bool `json:"canInstall"`
 }
 
 // CheckForUpdate asks GitHub for the latest release and reports whether it
@@ -44,18 +78,123 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 	}
 
 	var rel struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
+		TagName string         `json:"tag_name"`
+		HTMLURL string         `json:"html_url"`
+		Assets  []releaseAsset `json:"assets"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
 		return UpdateInfo{}, err
 	}
 
-	return UpdateInfo{
+	info := UpdateInfo{
 		Available: isNewer(rel.TagName, Version),
 		Latest:    rel.TagName,
 		URL:       rel.HTMLURL,
-	}, nil
+	}
+
+	var installer *installerAsset
+	if info.Available && installSupported {
+		installer = pickInstaller(rel.Assets)
+	}
+	info.CanInstall = installer != nil
+
+	a.mu.Lock()
+	a.installer = installer
+	a.mu.Unlock()
+
+	return info, nil
+}
+
+// pickInstaller returns the release's installer asset, or nil if there is
+// none that can be trusted: wrong name, a download URL outside this repo's
+// releases, or no sha256 digest to verify against.
+func pickInstaller(assets []releaseAsset) *installerAsset {
+	for _, as := range assets {
+		sum, ok := strings.CutPrefix(as.Digest, "sha256:")
+		if !strings.HasSuffix(as.Name, installerAssetSuffix) ||
+			!strings.HasPrefix(as.URL, releaseDownloadPref) ||
+			!ok || len(sum) != sha256.Size*2 {
+			continue
+		}
+		if _, err := hex.DecodeString(sum); err != nil {
+			continue
+		}
+		return &installerAsset{Name: as.Name, URL: as.URL, SHA256: strings.ToLower(sum)}
+	}
+	return nil
+}
+
+// InstallUpdate downloads the installer found by the last CheckForUpdate,
+// verifies its SHA256, launches it (elevated) and quits the app so the
+// installer can replace the files.
+func (a *App) InstallUpdate() error {
+	a.mu.Lock()
+	installer := a.installer
+	a.mu.Unlock()
+	if installer == nil {
+		return errors.New("no update available to install")
+	}
+
+	dir, err := os.MkdirTemp("", "go-countdown-update-")
+	if err != nil {
+		return err
+	}
+	path, err := downloadVerified(installer, dir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return err
+	}
+	if err := launchInstaller(path); err != nil {
+		_ = os.RemoveAll(dir)
+		return fmt.Errorf("could not start installer: %w", err)
+	}
+
+	runtime.Quit(a.ctx)
+	return nil
+}
+
+// downloadVerified fetches the installer into dir and returns its path,
+// refusing (and deleting) anything whose SHA256 doesn't match.
+func downloadVerified(as *installerAsset, dir string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, as.URL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("download: unexpected status %s", resp.Status)
+	}
+
+	path := filepath.Join(dir, filepath.Base(as.Name))
+	f, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxInstallerSize+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	switch {
+	case err != nil:
+		_ = os.Remove(path)
+		return "", err
+	case n > maxInstallerSize:
+		_ = os.Remove(path)
+		return "", errors.New("download: installer is unexpectedly large")
+	case hex.EncodeToString(h.Sum(nil)) != as.SHA256:
+		_ = os.Remove(path)
+		return "", errors.New("download: checksum mismatch, refusing to run installer")
+	}
+	return path, nil
 }
 
 // parseVersion extracts major.minor.patch from strings like "v1.2.3" or

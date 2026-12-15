@@ -331,6 +331,10 @@ body {
     display: none;
 }
 
+.update-banner button[hidden] {
+    display: none;
+}
+
 .update-banner span {
     flex: 1;
 }
