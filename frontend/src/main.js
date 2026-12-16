@@ -111,13 +111,56 @@ function cell(text) {
     return td;
 }
 
+// In-page replacement for window.confirm/alert: the native ones are titled
+// with the webview's origin ("wails.localhost says"), which can't be
+// changed. Resolves true on OK, false on Cancel/Escape/backdrop click; a
+// dialog without a cancel label behaves as an alert.
+const dialogBackdrop = document.getElementById('dialog-backdrop');
+const dialogTitle = document.getElementById('dialog-title');
+const dialogMessage = document.getElementById('dialog-message');
+const dialogOkBtn = document.getElementById('dialog-ok-btn');
+const dialogCancelBtn = document.getElementById('dialog-cancel-btn');
+let dialogResolve = null;
+
+function showDialog({ title, message, okLabel = 'OK', cancelLabel = null }) {
+    dialogTitle.textContent = title;
+    dialogMessage.textContent = message;
+    dialogOkBtn.textContent = okLabel;
+    dialogCancelBtn.textContent = cancelLabel ?? '';
+    dialogCancelBtn.hidden = cancelLabel === null;
+    dialogBackdrop.hidden = false;
+    dialogOkBtn.focus();
+    return new Promise((resolve) => {
+        dialogResolve = resolve;
+    });
+}
+
+function closeDialog(result) {
+    dialogBackdrop.hidden = true;
+    const resolve = dialogResolve;
+    dialogResolve = null;
+    if (resolve) resolve(result);
+}
+
+dialogOkBtn.addEventListener('click', () => closeDialog(true));
+dialogCancelBtn.addEventListener('click', () => closeDialog(false));
+dialogBackdrop.addEventListener('click', (ev) => {
+    if (ev.target === dialogBackdrop) closeDialog(false);
+});
+
 async function removeTimer(t) {
     const name = t.name || 'this timer';
-    if (!confirm(`Remove "${name}"?`)) return;
+    const ok = await showDialog({
+        title: 'Remove timer',
+        message: `Remove "${name}"?`,
+        okLabel: 'Remove',
+        cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
     try {
         await RemoveTimer(t.id);
     } catch (err) {
-        alert(`Could not remove timer: ${err}`);
+        await showDialog({ title: 'Error', message: `Could not remove timer: ${err}` });
     }
 }
 
@@ -276,6 +319,10 @@ modalBackdrop.addEventListener('click', (ev) => {
 
 document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
+    if (!dialogBackdrop.hidden) {
+        closeDialog(false);
+        return;
+    }
     if (!modalBackdrop.hidden) closeModal();
     if (!aboutBackdrop.hidden) closeAbout();
 });
