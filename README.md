@@ -75,7 +75,7 @@ actual behavior lives in `internal/app`, bound into the frontend as
 
 ## Build & run
 
-Requires Go 1.26+, Node.js/npm, the [Wails CLI](https://wails.io/docs/gettingstarted/installation),
+Requires Go 1.27+, Node.js/npm, the [Wails CLI](https://wails.io/docs/gettingstarted/installation),
 and on Linux the `webkit2gtk-4.1` dev package. Windows cross-builds need no
 extra toolchain — Wails talks to WebView2 via pure-Go syscalls.
 

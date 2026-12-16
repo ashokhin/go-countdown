@@ -25,14 +25,14 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Install Linux build dependencies
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev nsis
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # nfpm's own go.mod demands a newer Go than this repo's, so

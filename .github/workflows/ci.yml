@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
 
       # Ubuntu 24.04 runners only ship webkit2gtk-4.1 (4.0 was dropped), so
       # building/vetting package main (which cgo-links against it) needs
@@ -28,7 +28,7 @@ jobs:
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # Chicken-and-egg: `wails generate module` compiles main.go (to
