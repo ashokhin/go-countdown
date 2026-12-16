@@ -115,7 +115,10 @@ no tag yet, or outside a git checkout entirely, falls back to `dev`.
 Pushing a `vX.Y.Z` tag triggers [`release.yml`](.github/workflows/release.yml),
 which builds the Linux binary, a `.deb` package, and the Windows installer
 (`go-countdown-windows-amd64-installer.exe`, the only Windows asset) and
-publishes them as a GitHub Release:
+publishes them as a GitHub Release. Each asset is built by its own job and
+attached as soon as it is ready. The release becomes "latest" (and so visible
+to the in-app update check) only once the Windows installer is attached. If a
+job fails, "Re-run failed jobs" adds the missing asset:
 
 ```sh
 git tag v1.1.0

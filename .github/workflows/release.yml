@@ -8,57 +8,24 @@ on:
 permissions:
   contents: write
 
+# Moving a tag while its release is still building must stop the old run, or
+# its jobs would upload binaries of the old code into the new release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Creates the empty release first, so each build job can attach its asset
+  # the moment it is ready. It is not marked "latest" yet: the in-app update
+  # check asks for the latest release, and must not see one that has no
+  # installer (the windows-installer job promotes it).
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history + tags: the Makefile derives the app's displayed
-          # version from `git describe --tags`, which needs both to find
-          # the tag that triggered this run.
+          # Full history + tags for the release notes below.
           fetch-depth: 0
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-
-      - name: Install Linux build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev nsis
-
-      - name: Install Wails CLI
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      # nfpm's own go.mod demands a newer Go than this repo's, so
-      # `go install` can't build it here (GOTOOLCHAIN=local) — fetch the
-      # release binary instead, pinned by checksum.
-      - name: Install nfpm
-        run: |
-          curl -sSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
-          echo "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  nfpm.tar.gz" | sha256sum -c -
-          tar -xzf nfpm.tar.gz nfpm
-          sudo install nfpm /usr/local/bin/nfpm
-          rm nfpm.tar.gz nfpm
-
-      - name: Build Linux binary and .deb package
-        run: make build-deb
-
-      # Windows ships only as the installer (it is also what in-app updates
-      # download), so there is no separate portable .exe in the release.
-      # Wails talks to WebView2 via pure-Go syscalls, so this
-      # cross-compiles from Linux with no extra toolchain besides nsis.
-      - name: Build Windows installer
-        run: make build-installer
-
-      - name: Rename binaries for the release
-        run: |
-          mv bin/go-countdown bin/go-countdown-linux-amd64
 
       # A tag can be force-moved to a different commit and re-pushed (e.g.
       # after fixing something CI caught) — this reruns the workflow for
@@ -103,8 +70,86 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ github.ref_name }}" \
-            bin/go-countdown-linux-amd64 \
-            bin/go-countdown-linux-amd64.deb \
-            bin/go-countdown-windows-amd64-installer.exe \
             --title "${{ github.ref_name }}" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest=false
+
+  # One job per release asset, each uploading as soon as it has built, so a
+  # slow or broken one neither delays nor costs the others (fail-fast:
+  # false). "Re-run failed jobs" adds the missing assets.
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-binary
+            packages: libwebkit2gtk-4.1-dev
+            target: build-linux
+            asset: go-countdown-linux-amd64
+          - name: linux-deb
+            packages: libwebkit2gtk-4.1-dev
+            target: build-deb
+            asset: go-countdown-linux-amd64.deb
+          # Windows ships only as the installer (it is also what in-app
+          # updates download). Wails talks to WebView2 via pure-Go
+          # syscalls, so this cross-compiles from Linux.
+          - name: windows-installer
+            packages: libwebkit2gtk-4.1-dev nsis
+            target: build-installer
+            asset: go-countdown-windows-amd64-installer.exe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history + tags: the Makefile derives the app's displayed
+          # version from `git describe --tags`, which needs both to find
+          # the tag that triggered this run.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      # nfpm's own go.mod demands a newer Go than this repo's, so
+      # `go install` can't build it here (GOTOOLCHAIN=local) — fetch the
+      # release binary instead, pinned by checksum.
+      - name: Install nfpm
+        if: matrix.name == 'linux-deb'
+        run: |
+          curl -sSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
+          echo "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  nfpm.tar.gz" | sha256sum -c -
+          tar -xzf nfpm.tar.gz nfpm
+          sudo install nfpm /usr/local/bin/nfpm
+          rm nfpm.tar.gz nfpm
+
+      - name: Build
+        run: make ${{ matrix.target }}
+
+      - name: Rename the Linux binary for the release
+        if: matrix.name == 'linux-binary'
+        run: mv bin/go-countdown bin/go-countdown-linux-amd64
+
+      # --clobber lets a re-run replace a partially uploaded asset.
+      - name: Upload to the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" "bin/${{ matrix.asset }}" --clobber
+
+      - name: Mark the release as latest
+        if: matrix.name == 'windows-installer'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${{ github.ref_name }}" --latest
