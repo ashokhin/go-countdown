@@ -128,7 +128,8 @@ git push origin v1.1.0
 The installer is per-user (`%LOCALAPPDATA%\Programs\Countdown Timers`, no UAC
 prompt) and is stamped with the tag's `X.Y.Z`. Run by hand it shows the usual
 wizard; the in-app updater runs it silently (`/S`) and it relaunches the app
-afterwards. In-app updates need the installer to be attached to the release,
+afterwards. Uninstalling asks whether to delete saved timers and settings
+(`%AppData%\wails-timer`); the default is to keep them. In-app updates need the installer to be attached to the release,
 so keep that asset name when changing the release workflow.
 
 [`ci.yml`](.github/workflows/ci.yml) runs `go vet`/`go test` on every push

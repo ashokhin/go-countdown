@@ -62,9 +62,35 @@ ManifestDPIAware true
 !insertmacro MUI_PAGE_INSTFILES # Installing page.
 !insertmacro MUI_PAGE_FINISH # Finished installation page.
 
+UninstPage custom un.DataPage un.DataPageLeave # "Delete my data" checkbox
 !insertmacro MUI_UNPAGE_INSTFILES # Uinstalling page
 
 !insertmacro MUI_LANGUAGE "English" # Set the Language of the installer
+
+!include "nsDialogs.nsh"
+
+Var DeleteDataCheckbox
+Var DeleteData
+
+Function un.DataPage
+    !insertmacro MUI_HEADER_TEXT "Uninstall ${INFO_PRODUCTNAME}" "Choose what to remove."
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+
+    ${NSD_CreateLabel} 0 0 100% 24u "${INFO_PRODUCTNAME} will be removed from this computer."
+    Pop $0
+    ${NSD_CreateCheckbox} 0 30u 100% 12u "Also delete my saved timers and settings"
+    Pop $DeleteDataCheckbox
+
+    nsDialogs::Show
+FunctionEnd
+
+Function un.DataPageLeave
+    ${NSD_GetState} $DeleteDataCheckbox $DeleteData
+FunctionEnd
 
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
 #!uninstfinalize 'signtool --file "%1"'
@@ -132,6 +158,13 @@ Section "uninstall"
     !insertmacro wails.setShellContext
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
+
+    # Timers and window settings (see internal/app/storage.go) survive an
+    # uninstall unless the checkbox on the uninstaller's page was ticked. A
+    # silent uninstall shows no page, so it keeps them.
+    ${If} $DeleteData == ${BST_CHECKED}
+        RMDir /r "$AppData\wails-timer"
+    ${EndIf}
 
     RMDir /r $INSTDIR
 
