@@ -338,3 +338,25 @@ body {
 .update-banner span {
     flex: 1;
 }
+
+/* Confirm/alert dialog (see showDialog in main.js) */
+
+.dialog-message {
+    margin: 0;
+    font-size: 0.875rem;
+    word-break: break-word;
+}
+
+.dialog-footer {
+    gap: 8px;
+}
+
+.dialog-footer button[hidden] {
+    display: none;
+}
+
+.btn-secondary {
+    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--border);
+}

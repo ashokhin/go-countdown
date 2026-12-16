@@ -100,6 +100,19 @@
     </div>
 </div>
 
+<div id="dialog-backdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+        <header class="modal-header">
+            <h2 id="dialog-title"></h2>
+        </header>
+        <p id="dialog-message" class="dialog-message"></p>
+        <footer class="modal-footer dialog-footer">
+            <button type="button" id="dialog-cancel-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="dialog-ok-btn" class="btn">OK</button>
+        </footer>
+    </div>
+</div>
+
 <script src="./src/main.js" type="module"></script>
 </body>
 </html>
