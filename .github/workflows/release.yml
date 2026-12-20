@@ -120,7 +120,7 @@ jobs:
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # nfpm's own go.mod demands a newer Go than this repo's, so

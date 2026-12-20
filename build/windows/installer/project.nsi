@@ -32,6 +32,11 @@ Unicode true
 ####
 ## Include the wails tools
 ####
+# The installed exe's name is also Windows' toast notification identity, see
+# WIN_EXE in the Makefile. LEGACY_EXECUTABLE is what versions before the
+# rename installed, cleaned up on upgrade below.
+!define PRODUCT_EXECUTABLE "countdown.exe"
+!define LEGACY_EXECUTABLE "go-countdown.exe"
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -109,6 +114,29 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 !endif # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
 
+# Deletes the file whose path is on the stack if it exists, retrying while it
+# is locked (a running app). Gives up after ~10 s; whoever needs the file
+# gone will then report the error.
+Function WaitAndDelete
+    Exch $1
+    Push $0
+    StrCpy $0 0
+    retry:
+        IfFileExists "$1" 0 finished
+        ClearErrors
+        Delete "$1"
+        IfErrors 0 finished
+        IntOp $0 $0 + 1
+        ${If} $0 >= 20
+            Goto finished
+        ${EndIf}
+        Sleep 500
+        Goto retry
+    finished:
+    Pop $0
+    Pop $1
+FunctionEnd
+
 Function .onInit
    !insertmacro wails.checkArchitecture
 FunctionEnd
@@ -123,19 +151,15 @@ Section
     # An in-app update (installer started with /S while the old app is
     # still shutting down) can find the old exe still locked. Wait for it to
     # go away (up to ~10 s) instead of failing the whole install on it.
-    StrCpy $0 0
-    wait_unlocked:
-        IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" 0 unlocked
-        ClearErrors
-        Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
-        IfErrors 0 unlocked
-        IntOp $0 $0 + 1
-        ${If} $0 >= 20
-            Goto unlocked
-        ${EndIf}
-        Sleep 500
-        Goto wait_unlocked
-    unlocked:
+    Push "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    Call WaitAndDelete
+
+    # Upgrading from before the exe was renamed: remove the old exe and the
+    # leftovers keyed by its name (toast identity, WebView2 profile).
+    Push "$INSTDIR\${LEGACY_EXECUTABLE}"
+    Call WaitAndDelete
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\${LEGACY_EXECUTABLE}"
+    RMDir /r "$AppData\${LEGACY_EXECUTABLE}"
 
     !insertmacro wails.files
 

@@ -28,7 +28,7 @@ jobs:
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.3
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # Chicken-and-egg: `wails generate module` compiles main.go (to

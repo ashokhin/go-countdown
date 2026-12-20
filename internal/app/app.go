@@ -62,6 +62,8 @@ func (a *App) Startup(ctx context.Context) {
 		// Not fatal: the app is just as usable without OS notifications,
 		// e.g. on a Linux system with no notification daemon running.
 		runtime.LogWarningf(ctx, "notifications unavailable: %v", err)
+	} else if err := setNotificationAppName(); err != nil {
+		runtime.LogWarningf(ctx, "could not set notification app name: %v", err)
 	}
 
 	go a.tick()

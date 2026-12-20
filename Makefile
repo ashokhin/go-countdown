@@ -1,6 +1,10 @@
 WAILS := $(shell which wails 2>/dev/null || echo $(HOME)/go/bin/wails)
 BIN_DIR := ./bin
 BINARY := go-countdown
+# The Windows exe has its own name: Windows keys toast notification identity
+# (and its remembered display name) by the exe's file name, and a name once
+# cached as "go-countdown.exe" could not be changed, so it was renamed.
+WIN_EXE := countdown.exe
 NFPM := $(shell which nfpm 2>/dev/null || echo $(HOME)/go/bin/nfpm)
 
 # Linux needs the app compiled against the system's webkit2gtk headers.
@@ -24,7 +28,11 @@ ifeq ($(PKG_VERSION),)
 PKG_VERSION := 0.0.0
 endif
 
-.PHONY: build build-linux build-windows build-installer build-deb build-all run clean test vet
+.PHONY: all build build-linux build-windows build-installer build-deb build-all run clean test vet
+
+# Every wails build writes to the same build/bin/, so targets must not run
+# in parallel (make -j) — they would overwrite each other's output.
+.NOTPARALLEL:
 
 build: build-all
 
@@ -45,8 +53,8 @@ build-linux:
 # syscalls, not CGO, so a normal GOOS=windows build is enough.
 build-windows:
 	mkdir -p $(BIN_DIR)
-	$(WAILS) build -platform windows/amd64 -ldflags "$(LDFLAGS)" -o $(BINARY).exe
-	mv build/bin/$(BINARY).exe $(BIN_DIR)/$(BINARY).exe
+	$(WAILS) build -platform windows/amd64 -ldflags "$(LDFLAGS)" -o $(WIN_EXE)
+	mv build/bin/$(WIN_EXE) $(BIN_DIR)/$(WIN_EXE)
 
 # Windows NSIS installer (needs `makensis` on PATH, e.g. apt install nsis).
 # `wails build -nsis` regenerates build/windows/installer/wails_tools.nsh and
@@ -58,8 +66,8 @@ build-windows:
 # repeated on the second call, which otherwise falls back to machine-wide.
 build-installer:
 	mkdir -p $(BIN_DIR)
-	$(WAILS) build -platform windows/amd64 -nsis -installscope user -ldflags "$(LDFLAGS)" -o $(BINARY).exe
-	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(PKG_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(BINARY).exe project.nsi
+	$(WAILS) build -platform windows/amd64 -nsis -installscope user -ldflags "$(LDFLAGS)" -o $(WIN_EXE)
+	cd build/windows/installer && makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user -DINFO_PRODUCTVERSION=$(PKG_VERSION) -DARG_WAILS_AMD64_BINARY=../../bin/$(WIN_EXE) project.nsi
 	mv build/bin/$(BINARY)-amd64-installer.exe $(BIN_DIR)/$(BINARY)-windows-amd64-installer.exe
 
 # Debian/Ubuntu package (needs nfpm: go install
@@ -69,6 +77,10 @@ build-deb: build-linux
 	VERSION=$(PKG_VERSION) $(NFPM) package -f build/linux/nfpm.yaml -p deb -t $(BIN_DIR)/$(BINARY)-linux-amd64.deb
 
 build-all: build-linux build-windows
+
+# Everything the release ships, plus the plain Windows exe: binaries, the
+# .deb and the Windows installer. Needs nfpm and makensis on top of build.
+all: build-all build-deb build-installer
 
 run: build-linux
 	$(BIN_DIR)/$(BINARY)

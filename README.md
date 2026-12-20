@@ -80,7 +80,7 @@ and on Linux the `webkit2gtk-4.1` dev package. Windows cross-builds need no
 extra toolchain — Wails talks to WebView2 via pure-Go syscalls.
 
 ```sh
-make           # -> bin/go-countdown and bin/go-countdown.exe (both platforms)
+make           # -> bin/go-countdown and bin/countdown.exe (both platforms)
 make build-linux   # Linux only
 make build-windows # Windows only
 make build-installer # Windows per-user installer (needs makensis, e.g. apt install nsis)
