@@ -115,7 +115,15 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 
 	a.mu.Lock()
 	a.installer = installer
+	announce := info.Available && a.notifiedVersion != info.Latest
+	if announce {
+		a.notifiedVersion = info.Latest
+	}
 	a.mu.Unlock()
+
+	if announce {
+		a.notifyUpdate(info.Latest)
+	}
 
 	return info, nil
 }
@@ -251,4 +259,18 @@ func isNewer(latest, current string) bool {
 		}
 	}
 	return false
+}
+
+// notifyUpdate sends an OS notification about a new release. CheckForUpdate
+// calls it once per version, so the periodic re-check doesn't repeat it.
+func (a *App) notifyUpdate(latest string) {
+	if a.ctx == nil {
+		return
+	}
+	if err := runtime.SendNotification(a.ctx, runtime.NotificationOptions{
+		Title: "Update available",
+		Body:  fmt.Sprintf("Countdown Timers %s is available", latest),
+	}); err != nil {
+		runtime.LogWarningf(a.ctx, "sending update notification: %v", err)
+	}
 }

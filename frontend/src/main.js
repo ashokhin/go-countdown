@@ -357,38 +357,56 @@ EventsOn('timers:updated', setTimers);
 GetTimers().then(setTimers);
 setInterval(tick, 1000);
 
-// Update check runs once at startup. Failures (offline, rate limit) are
-// ignored on purpose — nothing here is worth interrupting the user for.
-CheckForUpdate()
-    .then((info) => {
-        if (!info.available) return;
-        const banner = document.getElementById('update-banner');
-        const text = document.getElementById('update-text');
-        const installBtn = document.getElementById('update-install-btn');
-        const openBtn = document.getElementById('update-open-btn');
+// Update check runs at startup and then every 10 minutes. Failures (offline,
+// rate limit) are ignored on purpose — nothing here is worth interrupting the
+// user for. The backend sends the OS notification once per version; the
+// banner is not re-shown for a version the user dismissed.
+const UPDATE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+let dismissedVersion = null;
 
-        text.textContent = `Version ${info.latest} is available.`;
-        openBtn.onclick = () => BrowserOpenURL(info.url);
-        document.getElementById('update-dismiss-btn').onclick = () => {
-            banner.hidden = true;
+function checkForUpdate() {
+    CheckForUpdate()
+        .then((info) => {
+            if (!info.available || info.latest === dismissedVersion) return;
+            showUpdateBanner(info);
+        })
+        .catch(() => {});
+}
+
+function showUpdateBanner(info) {
+    const banner = document.getElementById('update-banner');
+    const text = document.getElementById('update-text');
+    const installBtn = document.getElementById('update-install-btn');
+    const openBtn = document.getElementById('update-open-btn');
+
+    // A download in progress must not be reset by a periodic re-check.
+    if (installBtn.disabled) return;
+
+    text.textContent = `Version ${info.latest} is available.`;
+    openBtn.onclick = () => BrowserOpenURL(info.url);
+    document.getElementById('update-dismiss-btn').onclick = () => {
+        dismissedVersion = info.latest;
+        banner.hidden = true;
+    };
+
+    installBtn.hidden = !info.canInstall;
+    if (info.canInstall) {
+        // On success the backend launches the installer and quits the
+        // app, so this only needs to handle the failure path.
+        openBtn.textContent = 'Release page';
+        installBtn.onclick = async () => {
+            installBtn.disabled = true;
+            text.textContent = `Downloading ${info.latest}…`;
+            try {
+                await InstallUpdate();
+            } catch (err) {
+                text.textContent = `Update failed: ${err}`;
+                installBtn.disabled = false;
+            }
         };
+    }
+    banner.hidden = false;
+}
 
-        if (info.canInstall) {
-            // On success the backend launches the installer and quits the
-            // app, so this only needs to handle the failure path.
-            installBtn.hidden = false;
-            openBtn.textContent = 'Release page';
-            installBtn.onclick = async () => {
-                installBtn.disabled = true;
-                text.textContent = `Downloading ${info.latest}…`;
-                try {
-                    await InstallUpdate();
-                } catch (err) {
-                    text.textContent = `Update failed: ${err}`;
-                    installBtn.disabled = false;
-                }
-            };
-        }
-        banner.hidden = false;
-    })
-    .catch(() => {});
+checkForUpdate();
+setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);

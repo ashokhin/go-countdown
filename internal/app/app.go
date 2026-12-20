@@ -33,6 +33,9 @@ type App struct {
 	events []TimerEvent
 	// installer is set by CheckForUpdate, consumed by InstallUpdate.
 	installer *installerAsset
+	// notifiedVersion is the release already announced via an OS
+	// notification, so periodic checks don't repeat it.
+	notifiedVersion string
 }
 
 // New constructs a backend ready to be passed to wails.Run's OnStartup/Bind.
