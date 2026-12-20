@@ -1,11 +1,9 @@
 /* --font-scale is set on the root element by main.js's zoom buttons (and
-   restored from localStorage on load). Every font-size below is in rem so
-   it scales off this one value instead of each needing its own JS-driven
-   update — em would also cascade, but compounds through nested elements in
-   a way that's easy to get wrong; rem is always relative to this one root
-   size. */
+   restored from localStorage on load). It scales only the timer list
+   (.table-wrap below); the toolbar, buttons and dialogs keep a fixed size,
+   so everything outside the table uses plain rem against a fixed root. */
 html {
-    font-size: calc(16px * var(--font-scale, 1));
+    font-size: 16px;
 }
 
 :root {
@@ -169,6 +167,7 @@ body {
 .table-wrap {
     flex: 1;
     overflow-y: auto;
+    font-size: calc(0.875rem * var(--font-scale, 1));
 }
 
 .timer-table {
@@ -198,9 +197,17 @@ body {
     background: var(--expired-tint);
 }
 
-.actions-cell {
-    display: flex;
-    gap: 4px;
+.timer-table .icon-btn {
+    display: inline-block;
+    vertical-align: middle;
+    width: 2.2em;
+    height: 2.2em;
+    padding: 0;
+    font-size: 1em;
+}
+
+.timer-table .icon-btn + .icon-btn {
+    margin-left: 4px;
 }
 
 .icon-btn {

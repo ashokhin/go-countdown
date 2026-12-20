@@ -209,8 +209,8 @@ function openEdit(t) {
     openModal();
 }
 
-// Font-size zoom. --font-scale (see style.css) drives every rem-based size
-// in the page, so this only ever needs to touch the one variable; unlike
+// Font-size zoom. --font-scale (see style.css) scales only the timer list,
+// so this only ever needs to touch the one variable; unlike
 // the Fyne version, no layout needs manual recomputation for it — the page
 // just reflows on its own.
 const FONT_SCALE_MIN = 0.7;
