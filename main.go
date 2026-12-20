@@ -25,6 +25,7 @@ var appIconPNG []byte
 
 func main() {
 	backend := app.New()
+	var appCtx context.Context
 	prefs := app.LoadPrefs()
 
 	err := wails.Run(&options.App{
@@ -35,7 +36,22 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        backend.Startup,
+		OnStartup: func(ctx context.Context) {
+			appCtx = ctx
+			backend.Startup(ctx)
+		},
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "com.ashokhin.go-countdown",
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				if appCtx == nil {
+					return
+				}
+				wailsruntime.WindowUnminimise(appCtx)
+				wailsruntime.Show(appCtx)
+				wailsruntime.WindowSetAlwaysOnTop(appCtx, true)
+				wailsruntime.WindowSetAlwaysOnTop(appCtx, false)
+			},
+		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			width, height := wailsruntime.WindowGetSize(ctx)
 			_ = app.SavePrefs(app.Prefs{WindowWidth: width, WindowHeight: height})
