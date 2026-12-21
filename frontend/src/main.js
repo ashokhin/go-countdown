@@ -1,5 +1,8 @@
 import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo, CheckForUpdate, InstallUpdate } from '../wailsjs/go/app/App';
 import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
+import { breakdown } from './countdown';
+import { createUpdateBanner } from './update-banner';
+import { FONT_SCALE_STEP, clampFontScale, parseFontScale } from './zoom';
 
 const timerRows = document.getElementById('timer-rows');
 const emptyState = document.getElementById('empty-state');
@@ -35,19 +38,6 @@ let editingID = null;
 // recomputed locally on every tick() instead of round-tripping through the
 // WebView bridge every second just to redraw numbers JS can derive itself.
 let latestTimers = [];
-
-function breakdown(targetMs, now) {
-    const remainingMs = targetMs - now;
-    const expired = remainingMs <= 0;
-    const totalSeconds = expired ? 0 : Math.floor(remainingMs / 1000);
-    return {
-        expired,
-        days: Math.floor(totalSeconds / 86400),
-        hours: Math.floor((totalSeconds % 86400) / 3600),
-        minutes: Math.floor((totalSeconds % 3600) / 60),
-        seconds: totalSeconds % 60,
-    };
-}
 
 function tick() {
     const now = Date.now();
@@ -213,14 +203,7 @@ function openEdit(t) {
 // so this only ever needs to touch the one variable; unlike
 // the Fyne version, no layout needs manual recomputation for it — the page
 // just reflows on its own.
-const FONT_SCALE_MIN = 0.7;
-const FONT_SCALE_MAX = 2.5;
-const FONT_SCALE_STEP = 0.1;
 const FONT_SCALE_STORAGE_KEY = 'fontScale';
-
-function clampFontScale(scale) {
-    return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, scale));
-}
 
 function applyFontScale(scale) {
     scale = clampFontScale(scale);
@@ -235,8 +218,7 @@ function applyFontScale(scale) {
 }
 
 function currentFontScale() {
-    const stored = parseFloat(localStorage.getItem(FONT_SCALE_STORAGE_KEY));
-    return Number.isFinite(stored) ? stored : 1;
+    return parseFontScale(localStorage.getItem(FONT_SCALE_STORAGE_KEY));
 }
 
 zoomOutBtn.addEventListener('click', () => applyFontScale(currentFontScale() - FONT_SCALE_STEP));
@@ -357,56 +339,15 @@ EventsOn('timers:updated', setTimers);
 GetTimers().then(setTimers);
 setInterval(tick, 1000);
 
-// Update check runs at startup and then every 10 minutes. Failures (offline,
-// rate limit) are ignored on purpose — nothing here is worth interrupting the
-// user for. The backend sends the OS notification once per version; the
-// banner is not re-shown for a version the user dismissed.
+// Update check runs at startup and then every 10 minutes. The backend sends
+// the OS notification once per version.
 const UPDATE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
-let dismissedVersion = null;
-
-function checkForUpdate() {
-    CheckForUpdate()
-        .then((info) => {
-            if (!info.available || info.latest === dismissedVersion) return;
-            showUpdateBanner(info);
-        })
-        .catch(() => {});
-}
-
-function showUpdateBanner(info) {
-    const banner = document.getElementById('update-banner');
-    const text = document.getElementById('update-text');
-    const installBtn = document.getElementById('update-install-btn');
-    const openBtn = document.getElementById('update-open-btn');
-
-    // A download in progress must not be reset by a periodic re-check.
-    if (installBtn.disabled) return;
-
-    text.textContent = `Version ${info.latest} is available.`;
-    openBtn.onclick = () => BrowserOpenURL(info.url);
-    document.getElementById('update-dismiss-btn').onclick = () => {
-        dismissedVersion = info.latest;
-        banner.hidden = true;
-    };
-
-    installBtn.hidden = !info.canInstall;
-    if (info.canInstall) {
-        // On success the backend launches the installer and quits the
-        // app, so this only needs to handle the failure path.
-        openBtn.textContent = 'Release page';
-        installBtn.onclick = async () => {
-            installBtn.disabled = true;
-            text.textContent = `Downloading ${info.latest}…`;
-            try {
-                await InstallUpdate();
-            } catch (err) {
-                text.textContent = `Update failed: ${err}`;
-                installBtn.disabled = false;
-            }
-        };
-    }
-    banner.hidden = false;
-}
+const checkForUpdate = createUpdateBanner({
+    doc: document,
+    checkForUpdate: CheckForUpdate,
+    installUpdate: InstallUpdate,
+    openURL: BrowserOpenURL,
+});
 
 checkForUpdate();
 setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);

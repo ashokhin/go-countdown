@@ -73,6 +73,9 @@ go-countdown/
     ├── index.html                           page markup
     └── src/
         ├── main.js                            UI logic, Go bindings, local tick loop
+        ├── countdown.js                         time-left breakdown
+        ├── update-banner.js                       new-release banner
+        ├── zoom.js                                  zoom limits
         └── style.css                            styling (light/dark, timer-list zoom)
 ```
 
@@ -95,7 +98,7 @@ make build-windows # Windows only
 make build-installer # Windows per-user installer (needs makensis, e.g. apt install nsis)
 make build-deb        # Debian/Ubuntu package (needs nfpm)
 make run            # build + launch
-make test            # go test ./...
+make test            # Go and frontend tests
 ```
 
 For hot-reload frontend development: `wails dev` (Vite dev server with fast
@@ -141,7 +144,7 @@ afterwards. The uninstaller has an "Also delete my saved timers and
 settings" checkbox (`%AppData%\wails-timer`), unchecked by default. In-app updates need the installer to be attached to the release,
 so keep that asset name when changing the release workflow.
 
-[`ci.yml`](.github/workflows/ci.yml) runs `go vet`/`go test` on every push
+[`ci.yml`](.github/workflows/ci.yml) runs `go vet`, `go test` and the frontend tests on every push
 and pull request against `main`.
 
 ## License

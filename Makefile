@@ -87,6 +87,7 @@ run: build-linux
 
 test:
 	go test ./...
+	cd frontend && npm install && npm test
 
 vet:
 	go vet ./...
