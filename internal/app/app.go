@@ -20,6 +20,14 @@ import (
 // changes.
 const timersUpdatedEvent = "timers:updated"
 
+// The Wails runtime calls below abort the process when given a context that
+// did not come from a running app, so tests replace them.
+var (
+	emitEvent        = runtime.EventsEmit
+	sendNotification = runtime.SendNotification
+	quitApp          = runtime.Quit
+)
+
 // App is the Wails-bound backend. Every exported method becomes callable
 // from the frontend as window.go.app.App.<Method> (see
 // frontend/wailsjs/go/app/App.js, generated at build time).
@@ -105,7 +113,7 @@ func (a *App) notifyExpirations() {
 		if name == "" {
 			name = "Timer"
 		}
-		if err := runtime.SendNotification(a.ctx, runtime.NotificationOptions{
+		if err := sendNotification(a.ctx, runtime.NotificationOptions{
 			Title: name,
 			Body:  "has expired",
 		}); err != nil {
@@ -118,7 +126,7 @@ func (a *App) emitSnapshot() {
 	a.mu.Lock()
 	views := snapshotTimers(a.events, time.Now())
 	a.mu.Unlock()
-	runtime.EventsEmit(a.ctx, timersUpdatedEvent, views)
+	emitEvent(a.ctx, timersUpdatedEvent, views)
 }
 
 // GetTimers returns the current countdowns. The frontend calls this once on

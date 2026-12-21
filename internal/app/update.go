@@ -21,11 +21,15 @@ import (
 )
 
 const (
-	latestReleaseAPI     = "https://api.github.com/repos/ashokhin/go-countdown/releases/latest"
 	releaseDownloadPref  = "https://github.com/ashokhin/go-countdown/releases/download/"
 	installerAssetSuffix = "-amd64-installer.exe"
-	maxInstallerSize     = 256 << 20
 )
+
+// latestReleaseAPI is a variable so tests can point it at a local server.
+var latestReleaseAPI = "https://api.github.com/repos/ashokhin/go-countdown/releases/latest"
+
+// maxInstallerSize caps the download. A variable so tests can lower it.
+var maxInstallerSize int64 = 256 << 20
 
 // installSupported: only Windows has an installer; elsewhere the update
 // banner just links to the release page.
@@ -36,7 +40,7 @@ var installSupported = goruntime.GOOS == "windows"
 // build-installer), so a plain process start is enough — no UAC elevation.
 // The installer outlives this process, waits for the old exe to unlock, and
 // relaunches the app when done (see build/windows/installer/project.nsi).
-func launchInstaller(path string) error {
+var launchInstaller = func(path string) error {
 	return exec.Command(path, "/S").Start()
 }
 
@@ -172,7 +176,7 @@ func (a *App) InstallUpdate() error {
 		return fmt.Errorf("could not start installer: %w", err)
 	}
 
-	runtime.Quit(a.ctx)
+	quitApp(a.ctx)
 	return nil
 }
 
@@ -267,7 +271,7 @@ func (a *App) notifyUpdate(latest string) {
 	if a.ctx == nil {
 		return
 	}
-	if err := runtime.SendNotification(a.ctx, runtime.NotificationOptions{
+	if err := sendNotification(a.ctx, runtime.NotificationOptions{
 		Title: "Update available",
 		Body:  fmt.Sprintf("Countdown Timers %s is available", latest),
 	}); err != nil {
