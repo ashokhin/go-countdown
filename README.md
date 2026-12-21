@@ -16,9 +16,13 @@ a plain HTML/CSS/JS frontend.
 - Add / edit / delete timers, sorted soonest-first
 - Confirmation before delete, expired timers highlighted
 - System notification when a timer expires
-- Window size and font-size zoom remembered between launches
-- Update check at startup: a banner offers new releases. On Windows, **Install**
-  downloads the installer, verifies its SHA256 and updates in place
+- `−` / `+` zoom for the timer list (toolbar and dialogs keep their size);
+  window size and zoom are remembered between launches
+- Single instance: launching the app again raises the window that is already
+  running
+- Update check at startup and every 10 minutes: a banner and a system
+  notification announce new releases. On Windows, **Install** downloads the
+  installer, verifies its SHA256 and updates in place
 - Cross-platform build (Linux native, Windows cross-compiled with no extra
   toolchain), with a custom app icon embedded in both the running window and
   the built binary itself
@@ -38,8 +42,13 @@ a plain HTML/CSS/JS frontend.
   second.
 - **Notifications**: `runtime.SendNotification` is a native OS call Go makes
   directly; the frontend has no way to trigger it itself.
-- **Updates**: `CheckForUpdate` asks the GitHub API for the latest release
-  once at startup. On Windows, `InstallUpdate` downloads the release's
+- **Single instance**: Wails' `SingleInstanceLock` (in [`main.go`](main.go))
+  makes a second launch exit after telling the first one to restore and raise
+  its window.
+- **Updates**: the frontend calls `CheckForUpdate` at startup and every 10
+  minutes; it asks the GitHub API for the latest release and sends one system
+  notification per new version. A dismissed banner stays hidden until a newer
+  version appears or the app restarts. Dev builds never report updates. On Windows, `InstallUpdate` downloads the release's
   `*-amd64-installer.exe`, checks it against the SHA256 digest GitHub
   reports for the asset (nothing is run on a mismatch, a foreign URL or a
   missing digest), starts it with `/S` and quits the app. The installer
@@ -64,7 +73,7 @@ go-countdown/
     ├── index.html                           page markup
     └── src/
         ├── main.js                            UI logic, Go bindings, local tick loop
-        └── style.css                            styling (light/dark, rem-based zoom)
+        └── style.css                            styling (light/dark, timer-list zoom)
 ```
 
 `main.go` stays a thin entrypoint — it owns the `go:embed` directives (which
@@ -128,8 +137,8 @@ git push origin v1.1.0
 The installer is per-user (`%LOCALAPPDATA%\Programs\Countdown Timers`, no UAC
 prompt) and is stamped with the tag's `X.Y.Z`. Run by hand it shows the usual
 wizard; the in-app updater runs it silently (`/S`) and it relaunches the app
-afterwards. Uninstalling asks whether to delete saved timers and settings
-(`%AppData%\wails-timer`); the default is to keep them. In-app updates need the installer to be attached to the release,
+afterwards. The uninstaller has an "Also delete my saved timers and
+settings" checkbox (`%AppData%\wails-timer`), unchecked by default. In-app updates need the installer to be attached to the release,
 so keep that asset name when changing the release workflow.
 
 [`ci.yml`](.github/workflows/ci.yml) runs `go vet`/`go test` on every push
