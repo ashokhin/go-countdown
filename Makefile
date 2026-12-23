@@ -6,6 +6,8 @@ BINARY := go-countdown
 # cached as "go-countdown.exe" could not be changed, so it was renamed.
 WIN_EXE := countdown.exe
 NFPM := $(shell which nfpm 2>/dev/null || echo $(HOME)/go/bin/nfpm)
+STATICCHECK := $(shell which staticcheck 2>/dev/null || echo $(HOME)/go/bin/staticcheck)
+GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || echo $(HOME)/go/bin/golangci-lint)
 
 # Linux needs the app compiled against the system's webkit2gtk headers.
 # Ubuntu 24.04+ only ships the 4.1 dev package (4.0 was dropped), so builds
@@ -86,11 +88,21 @@ run: build-linux
 	$(BIN_DIR)/$(BINARY)
 
 test:
-	go test ./...
+	go test -race ./...
 	cd frontend && npm install && npm test
 
+# go vet, staticcheck and golangci-lint. package main links against
+# webkit2gtk (hence the tag); the Windows-only files in internal/app get a
+# second, cross-platform pass. The linters must be built with a Go at least
+# as new as go.mod's (go install ...@version does that, see ci.yml for the
+# versions in use).
 vet:
-	go vet ./...
+	go vet -tags $(LINUX_TAGS) ./...
+	GOOS=windows go vet ./internal/...
+	$(STATICCHECK) -tags $(LINUX_TAGS) ./...
+	GOOS=windows $(STATICCHECK) ./internal/...
+	$(GOLANGCI_LINT) run --build-tags $(LINUX_TAGS) ./...
+	GOOS=windows $(GOLANGCI_LINT) run ./internal/...
 
 clean:
 	rm -rf $(BIN_DIR) build/bin
