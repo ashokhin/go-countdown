@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"embed"
+	"fmt"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -27,11 +29,18 @@ func main() {
 	backend := app.New()
 	var appCtx context.Context
 	prefs := app.LoadPrefs()
+	startState := options.Normal
+	if prefs.Maximised {
+		startState = options.Maximised
+	}
 
 	err := wails.Run(&options.App{
-		Title:  "Countdown Timers",
-		Width:  prefs.WindowWidth,
-		Height: prefs.WindowHeight,
+		Title:            "Countdown Timers",
+		Width:            prefs.WindowWidth,
+		Height:           prefs.WindowHeight,
+		MinWidth:         app.MinWindowWidth,
+		MinHeight:        app.MinWindowHeight,
+		WindowStartState: startState,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -53,8 +62,21 @@ func main() {
 			},
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
-			width, height := wailsruntime.WindowGetSize(ctx)
-			_ = app.SavePrefs(app.Prefs{WindowWidth: width, WindowHeight: height})
+			next := prefs
+			switch {
+			case wailsruntime.WindowIsMinimised(ctx):
+				// The reported size is meaningless while minimised: keep
+				// the last saved one.
+			case wailsruntime.WindowIsMaximised(ctx):
+				// Keep the last normal size, to restore to on un-maximise.
+				next.Maximised = true
+			default:
+				next.WindowWidth, next.WindowHeight = wailsruntime.WindowGetSize(ctx)
+				next.Maximised = false
+			}
+			if err := app.SavePrefs(next); err != nil {
+				wailsruntime.LogWarningf(ctx, "saving window preferences: %v", err)
+			}
 			return false // false = allow the window to actually close
 		},
 		Linux: &linux.Options{
@@ -66,6 +88,7 @@ func main() {
 	})
 
 	if err != nil {
-		println("Error:", err.Error())
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
 	}
 }

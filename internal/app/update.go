@@ -86,12 +86,14 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 		return UpdateInfo{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", userAgent())
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return UpdateInfo{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return UpdateInfo{}, fmt.Errorf("release check: unexpected status %s", resp.Status)
 	}
@@ -190,11 +192,12 @@ func downloadVerified(as *installerAsset, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	req.Header.Set("User-Agent", userAgent())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("download: unexpected status %s", resp.Status)
 	}
@@ -222,6 +225,12 @@ func downloadVerified(as *installerAsset, dir string) (string, error) {
 		return "", errors.New("download: checksum mismatch, refusing to run installer")
 	}
 	return path, nil
+}
+
+// userAgent identifies the app to GitHub, which asks API clients for a
+// meaningful User-Agent.
+func userAgent() string {
+	return "go-countdown/" + Version
 }
 
 // parseVersion extracts major.minor.patch from strings like "v1.2.3" or

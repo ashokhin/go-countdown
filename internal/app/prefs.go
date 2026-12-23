@@ -3,37 +3,35 @@ package app
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 )
 
-// Prefs holds small UI preferences that persist between launches — window
-// size for now. Kept in its own file rather than folded into events.json so
-// a corrupt/unreadable prefs file can never take the actual timer data down
-// with it.
+// Prefs holds small UI preferences that persist between launches: the
+// window's size and whether it was maximised. Kept in its own file rather
+// than folded into events.json so a corrupt/unreadable prefs file can never
+// take the actual timer data down with it.
 type Prefs struct {
-	WindowWidth  int `json:"windowWidth"`
-	WindowHeight int `json:"windowHeight"`
+	WindowWidth  int  `json:"windowWidth"`
+	WindowHeight int  `json:"windowHeight"`
+	Maximised    bool `json:"maximised,omitempty"`
 }
 
 const (
 	defaultWindowWidth  = 640
 	defaultWindowHeight = 420
+
+	// MinWindowWidth and MinWindowHeight keep the toolbar and one timer row
+	// usable; main.go passes them to the window as its minimum size.
+	MinWindowWidth  = 480
+	MinWindowHeight = 300
 )
 
 func prefsFilePath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	appDir := filepath.Join(dir, "wails-timer")
-	if err := os.MkdirAll(appDir, 0o755); err != nil {
-		return "", err
-	}
-	return filepath.Join(appDir, "prefs.json"), nil
+	return configFilePath("prefs.json")
 }
 
 // LoadPrefs returns saved preferences, or sane defaults if none are saved
-// yet (first launch) or the file can't be read/parsed.
+// yet (first launch) or the file can't be read/parsed. A saved size below
+// the window's minimum is raised to it.
 func LoadPrefs() Prefs {
 	defaults := Prefs{WindowWidth: defaultWindowWidth, WindowHeight: defaultWindowHeight}
 
@@ -52,6 +50,8 @@ func LoadPrefs() Prefs {
 	if p.WindowWidth <= 0 || p.WindowHeight <= 0 {
 		return defaults
 	}
+	p.WindowWidth = max(p.WindowWidth, MinWindowWidth)
+	p.WindowHeight = max(p.WindowHeight, MinWindowHeight)
 	return p
 }
 

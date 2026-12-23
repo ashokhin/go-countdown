@@ -25,6 +25,6 @@ func setNotificationAppName() error {
 	if err != nil {
 		return err
 	}
-	defer key.Close()
+	defer func() { _ = key.Close() }()
 	return key.SetStringValue("DisplayName", appName)
 }

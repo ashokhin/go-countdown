@@ -69,7 +69,7 @@ func TestDownloadVerified(t *testing.T) {
 	body := "installer bytes"
 	sum := sha256.Sum256([]byte(body))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
 
@@ -96,7 +96,9 @@ func TestCheckForUpdate(t *testing.T) {
 	a, calls := newTestApp(t)
 
 	latest, status := "v1.5.0", http.StatusOK
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	var gotUA string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA = r.Header.Get("User-Agent")
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, `{"tag_name":"`+latest+`","html_url":"https://example.invalid/release","assets":[{"name":"go-countdown-windows-amd64-installer.exe","browser_download_url":"`+
 			releaseDownloadPref+latest+`/go-countdown-windows-amd64-installer.exe","digest":"sha256:`+goodSum+`"}]}`)
@@ -112,6 +114,9 @@ func TestCheckForUpdate(t *testing.T) {
 		info, err := a.CheckForUpdate()
 		if err != nil {
 			t.Fatalf("CheckForUpdate: %v", err)
+		}
+		if want := "go-countdown/" + Version; gotUA != want {
+			t.Errorf("User-Agent = %q, want %q", gotUA, want)
 		}
 		return info
 	}

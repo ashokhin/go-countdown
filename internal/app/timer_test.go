@@ -76,3 +76,22 @@ func TestNewTimerIDIsUnique(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+// Timers with the same target keep a fixed order whatever order they come
+// in, so a re-sort never swaps them on screen.
+func TestSortTimersBreaksTiesDeterministically(t *testing.T) {
+	target := time.Now()
+	a := []TimerEvent{{ID: "2", Name: "b", Target: target}, {ID: "1", Name: "b", Target: target}, {ID: "3", Name: "a", Target: target}}
+	b := []TimerEvent{a[2], a[0], a[1]}
+
+	sortTimers(a)
+	sortTimers(b)
+	for i := range a {
+		if a[i].ID != b[i].ID {
+			t.Fatalf("orders differ: %v vs %v", a, b)
+		}
+	}
+	if a[0].ID != "3" || a[1].ID != "1" || a[2].ID != "2" {
+		t.Errorf("order = [%s %s %s], want [3 1 2] (by name, then ID)", a[0].ID, a[1].ID, a[2].ID)
+	}
+}

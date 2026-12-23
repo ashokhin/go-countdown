@@ -82,6 +82,48 @@ func TestLoadTimersCorruptFile(t *testing.T) {
 	}
 }
 
+func TestLoadTimersAssignsMissingIDs(t *testing.T) {
+	useTempConfigDir(t)
+	path, err := dataFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := `[{"name":"a","target":"2027-01-01T00:00:00Z"},{"name":"b","target":"2027-01-02T00:00:00Z"}]`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := loadTimers()
+	if err != nil {
+		t.Fatalf("loadTimers: %v", err)
+	}
+	if len(events) != 2 || events[0].ID == "" || events[0].ID == events[1].ID {
+		t.Errorf("events = %+v, want two distinct non-empty IDs", events)
+	}
+}
+
+func TestBackupCorruptData(t *testing.T) {
+	useTempConfigDir(t)
+	path, err := dataFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	backup, err := backupCorruptData()
+	if err != nil {
+		t.Fatalf("backupCorruptData: %v", err)
+	}
+	if got, err := os.ReadFile(backup); err != nil || string(got) != "{broken" {
+		t.Errorf("backup content = %q, err = %v, want the original bytes", got, err)
+	}
+	if events, err := loadTimers(); err != nil || len(events) != 0 {
+		t.Errorf("after backup: events = %v, err = %v, want a fresh empty list", events, err)
+	}
+}
+
 func TestPrefs(t *testing.T) {
 	useTempConfigDir(t)
 	defaults := Prefs{WindowWidth: defaultWindowWidth, WindowHeight: defaultWindowHeight}
@@ -90,12 +132,20 @@ func TestPrefs(t *testing.T) {
 		t.Errorf("with no file: %+v, want %+v", got, defaults)
 	}
 
-	want := Prefs{WindowWidth: 900, WindowHeight: 600}
+	want := Prefs{WindowWidth: 900, WindowHeight: 600, Maximised: true}
 	if err := SavePrefs(want); err != nil {
 		t.Fatalf("SavePrefs: %v", err)
 	}
 	if got := LoadPrefs(); got != want {
 		t.Errorf("after save: %+v, want %+v", got, want)
+	}
+
+	if err := SavePrefs(Prefs{WindowWidth: 100, WindowHeight: 50}); err != nil {
+		t.Fatalf("SavePrefs: %v", err)
+	}
+	if got := LoadPrefs(); got.WindowWidth != MinWindowWidth || got.WindowHeight != MinWindowHeight {
+		t.Errorf("tiny saved size loaded as %dx%d, want the minimum %dx%d",
+			got.WindowWidth, got.WindowHeight, MinWindowWidth, MinWindowHeight)
 	}
 
 	path, err := prefsFilePath()

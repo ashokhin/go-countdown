@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,10 +113,11 @@ func TestTimerChangesReportSaveErrors(t *testing.T) {
 	}
 	calls.events = nil
 
-	if err := a.AddTimer("new", 0); err == nil {
+	future := time.Now().Add(2 * time.Hour).UnixMilli()
+	if err := a.AddTimer("new", future); err == nil {
 		t.Error("AddTimer: expected an error")
 	}
-	if err := a.UpdateTimer(id, "renamed", 0); err == nil {
+	if err := a.UpdateTimer(id, "renamed", future); err == nil {
 		t.Error("UpdateTimer: expected an error")
 	}
 	if err := a.RemoveTimer(id); err == nil {
@@ -131,6 +133,81 @@ func TestTimerChangesReportSaveErrors(t *testing.T) {
 	}
 	if len(saved) != 1 || saved[0].Name != "kept" {
 		t.Errorf("saved timers = %+v, want the last good state", saved)
+	}
+	if got := timerNames(a.GetTimers()); len(got) != 1 || got[0] != "kept" {
+		t.Errorf("timers in memory = %v, want them to match the file", got)
+	}
+}
+
+func TestRemoveTimerUnknownID(t *testing.T) {
+	a, calls := newTestApp(t)
+
+	if err := a.RemoveTimer("missing"); err == nil {
+		t.Fatal("expected an error for an unknown id")
+	}
+	if len(calls.events) != 0 {
+		t.Errorf("events emitted for a failed remove: %v", calls.events)
+	}
+}
+
+func TestAddTimerValidatesInput(t *testing.T) {
+	a, calls := newTestApp(t)
+	future := time.Now().Add(time.Hour).UnixMilli()
+
+	if err := a.AddTimer("  Launch  ", future); err != nil {
+		t.Fatalf("AddTimer: %v", err)
+	}
+	if got := a.GetTimers()[0].Name; got != "Launch" {
+		t.Errorf("name = %q, want it trimmed to \"Launch\"", got)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		target int64
+	}{
+		{strings.Repeat("я", maxNameLength+1), future},
+		{"bad target", 0},
+		{"negative target", -1},
+		{"\xff", future},
+	} {
+		if err := a.AddTimer(tc.name, tc.target); err == nil {
+			t.Errorf("AddTimer(%q, %d): expected an error", tc.name, tc.target)
+		}
+	}
+	if err := a.AddTimer(strings.Repeat("я", maxNameLength), future); err != nil {
+		t.Errorf("a name of exactly %d characters was rejected: %v", maxNameLength, err)
+	}
+	if len(calls.events) != 2 {
+		t.Errorf("got %d update events, want 2 (one per accepted timer)", len(calls.events))
+	}
+}
+
+// The notified mark is saved, so a timer that has already been announced
+// stays quiet after a restart.
+func TestNotifiedMarkSurvivesRestart(t *testing.T) {
+	a, calls := newTestApp(t)
+	if err := a.AddTimer("done", time.Now().Add(-time.Minute).UnixMilli()); err != nil {
+		t.Fatalf("AddTimer: %v", err)
+	}
+	a.notifyExpirations()
+	if len(calls.notifications) != 1 {
+		t.Fatalf("got %d notifications, want 1", len(calls.notifications))
+	}
+
+	saved, err := loadTimers()
+	if err != nil {
+		t.Fatalf("loadTimers: %v", err)
+	}
+	if len(saved) != 1 || !saved[0].Notified {
+		t.Fatalf("saved timers = %+v, want the notified mark persisted", saved)
+	}
+
+	restarted := New()
+	restarted.ctx = a.ctx
+	restarted.events = saved
+	restarted.notifyExpirations()
+	if len(calls.notifications) != 1 {
+		t.Errorf("got %d notifications, want no repeat after a restart", len(calls.notifications))
 	}
 }
 
