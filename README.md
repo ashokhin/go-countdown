@@ -13,11 +13,17 @@ a plain HTML/CSS/JS frontend.
 
 ## Features
 
-- Add / edit / delete timers, sorted soonest-first
-- Confirmation before delete, expired timers highlighted
-- System notification when a timer expires
+- Add / edit / delete timers, sorted soonest-first (timers due at the same
+  moment keep a fixed order)
+- Confirmation before delete, expired timers highlighted, long names cut
+  with an ellipsis (full name on hover)
+- System notification when a timer expires — once: a timer that expired
+  while the app was closed is announced at the next launch, never again
 - `−` / `+` zoom for the timer list (toolbar and dialogs keep their size);
-  window size and zoom are remembered between launches
+  window size, maximised state and zoom are remembered between launches
+- Keyboard: `Ctrl+N` adds a timer, `Ctrl` `+` / `−` / `0` zoom in / out /
+  reset (`Cmd` on macOS), `Esc` closes the topmost dialog; dialogs keep
+  focus inside them and hand it back when closed
 - Single instance: launching the app again raises the window that is already
   running
 - Update check at startup and every 10 minutes: a banner and a system
@@ -40,8 +46,15 @@ a plain HTML/CSS/JS frontend.
   keeps its own `setInterval` to tick the displayed countdown locally from
   each timer's target timestamp, rather than polling the backend every
   second.
+- **Local tick**: the frontend redraws just past every whole second, and
+  only rewrites the cells whose text changed
+  ([`timer-list.js`](frontend/src/timer-list.js)), so a focused or hovered
+  row button is never rebuilt under the user.
+- **Validation**: the backend trims names, caps them at 100 characters and
+  rejects invalid dates, whatever the frontend sent.
 - **Notifications**: `runtime.SendNotification` is a native OS call Go makes
-  directly; the frontend has no way to trigger it itself.
+  directly; the frontend has no way to trigger it itself. Each timer's
+  `notified` mark is saved with it, so a notification fires once.
 - **Single instance**: Wails' `SingleInstanceLock` (in [`main.go`](main.go))
   makes a second launch exit after telling the first one to restore and raise
   its window.
@@ -64,18 +77,19 @@ go-countdown/
 ├── internal/app/           backend logic (not importable outside this module)
 │   ├── app.go                 bound API (App struct) + notification ticker
 │   ├── timer.go                  timer data model
-│   ├── storage.go                   load/save timers (atomic file writes)
+│   ├── storage.go                   load/save timers (atomic, fsynced writes)
 │   ├── update.go                      release check + Windows self-update
-│   └── prefs.go                        window-size persistence
+│   └── prefs.go                        window size/state persistence
 ├── assets/                               icon source (svg/png)
 ├── build/                                  Wails-managed platform resources (icons, manifests)
 └── frontend/
     ├── index.html                           page markup
     └── src/
-        ├── main.js                            UI logic, Go bindings, local tick loop
-        ├── countdown.js                         time-left breakdown
+        ├── main.js                            UI logic, Go bindings, dialogs, shortcuts
+        ├── timer-list.js                        keyed rendering of the timer table
+        ├── countdown.js                         time-left breakdown, tick alignment
         ├── update-banner.js                       new-release banner
-        ├── zoom.js                                  zoom limits
+        ├── zoom.js                                  zoom limits and shortcuts
         └── style.css                            styling (light/dark, timer-list zoom)
 ```
 
@@ -98,14 +112,17 @@ make build-windows # Windows only
 make build-installer # Windows per-user installer (needs makensis, e.g. apt install nsis)
 make build-deb        # Debian/Ubuntu package (needs nfpm)
 make run            # build + launch
-make test            # Go and frontend tests
+make test            # Go (with -race) and frontend tests
+make vet             # go vet, staticcheck, golangci-lint (Linux + Windows files)
 ```
 
 For hot-reload frontend development: `wails dev` (Vite dev server with fast
 reload, plus a browser-devtools bridge at http://localhost:34115).
 
 Timers are saved to `$XDG_CONFIG_HOME/wails-timer/events.json` (or the OS
-equivalent via `os.UserConfigDir`).
+equivalent via `os.UserConfigDir`). If that file can't be parsed at
+startup, it is moved aside to `events.json.corrupt-<timestamp>` rather than
+overwritten by the next save, so its timers can be recovered by hand.
 
 ## Installing on Linux
 
@@ -144,8 +161,19 @@ afterwards. The uninstaller has an "Also delete my saved timers and
 settings" checkbox (`%AppData%\wails-timer`), unchecked by default. In-app updates need the installer to be attached to the release,
 so keep that asset name when changing the release workflow.
 
-[`ci.yml`](.github/workflows/ci.yml) runs `go vet`, `go test` and the frontend tests on every push
-and pull request against `main`.
+[`ci.yml`](.github/workflows/ci.yml) checks `gofmt`, runs `go vet`,
+`staticcheck` and `golangci-lint` (for Linux and, for the Windows-only
+files, Windows), `go test -race` and the frontend tests on every push and
+pull request against `main`.
+
+`make vet` needs the two linters locally, built with a Go at least as new
+as `go.mod`'s — a prebuilt binary from an older Go refuses to run. Install
+the versions CI pins:
+
+```sh
+go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+```
 
 ## License
 
