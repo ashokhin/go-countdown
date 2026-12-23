@@ -12,3 +12,10 @@ export function breakdown(targetMs, now) {
         seconds: totalSeconds % 60,
     };
 }
+
+// msUntilNextSecond is how long to wait so the next redraw lands just past a
+// whole second, keeping the displayed seconds in step with the clock rather
+// than drifting against it as a plain setInterval would.
+export function msUntilNextSecond(now) {
+    return 1000 - (now % 1000) + 5;
+}

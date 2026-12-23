@@ -30,17 +30,17 @@
                 </button>
             </div>
             <span class="spacer"></span>
-            <button id="about-btn" class="icon-btn icon-btn-round" type="button" aria-label="About">i</button>
+            <button id="about-btn" class="icon-btn icon-btn-round" type="button" aria-label="About" title="About">i</button>
         </div>
         <div class="bar-row bar-row-main">
-            <button id="zoom-out-btn" class="icon-btn" type="button" aria-label="Zoom out">－</button>
-            <button id="zoom-in-btn" class="icon-btn" type="button" aria-label="Zoom in">＋</button>
+            <button id="zoom-out-btn" class="icon-btn" type="button" aria-label="Zoom out" title="Zoom out (Ctrl+−)">－</button>
+            <button id="zoom-in-btn" class="icon-btn" type="button" aria-label="Zoom in" title="Zoom in (Ctrl++, Ctrl+0 resets)">＋</button>
             <span class="spacer"></span>
-            <button id="add-timer-btn" class="btn">Add Timer</button>
+            <button id="add-timer-btn" class="btn" type="button" title="Add Timer (Ctrl+N)">Add Timer</button>
         </div>
     </header>
 
-    <div id="update-banner" class="update-banner" hidden>
+    <div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
         <span id="update-text"></span>
         <button id="update-install-btn" class="btn" type="button" hidden>Install</button>
         <button id="update-open-btn" class="btn" type="button">Download</button>
@@ -49,16 +49,16 @@
 
     <p id="empty-state" class="empty-state" hidden>No timers yet — click "Add Timer" to get started.</p>
 
-    <div class="table-wrap">
+    <div id="table-wrap" class="table-wrap" hidden>
         <table id="timer-table" class="timer-table">
             <thead>
             <tr>
-                <th>Name</th>
-                <th>Days</th>
-                <th>Hours</th>
-                <th>Minutes</th>
-                <th>Seconds</th>
-                <th>Actions</th>
+                <th scope="col">Name</th>
+                <th scope="col" class="num-cell">Days</th>
+                <th scope="col" class="num-cell">Hours</th>
+                <th scope="col" class="num-cell">Minutes</th>
+                <th scope="col" class="num-cell">Seconds</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
             </thead>
             <tbody id="timer-rows"></tbody>
@@ -67,20 +67,20 @@
 </div>
 
 <div id="modal-backdrop" class="modal-backdrop" hidden>
-    <form id="timer-form" class="modal">
+    <form id="timer-form" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" novalidate>
         <header class="modal-header">
             <h2 id="modal-title">Add Timer</h2>
             <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Close">✕</button>
         </header>
         <label class="field">
             <span>Event name</span>
-            <input type="text" id="timer-name" name="name" placeholder="Event name"/>
+            <input type="text" id="timer-name" name="name" placeholder="Event name" maxlength="100" autocomplete="off"/>
         </label>
         <label class="field">
             <span>Date &amp; time</span>
             <input type="datetime-local" id="timer-target" name="target" required/>
         </label>
-        <p id="form-error" class="form-error" hidden></p>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
         <footer class="modal-footer">
             <button type="submit" id="modal-submit-btn" class="btn">Add Timer</button>
         </footer>
@@ -88,9 +88,9 @@
 </div>
 
 <div id="about-backdrop" class="modal-backdrop" hidden>
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
         <header class="modal-header">
-            <h2>About</h2>
+            <h2 id="about-title">Countdown Timers</h2>
             <button type="button" id="about-close-btn" class="icon-btn" aria-label="Close">✕</button>
         </header>
         <dl id="about-body" class="about-body"></dl>

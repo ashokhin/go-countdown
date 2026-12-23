@@ -1,11 +1,13 @@
 import { GetTimers, AddTimer, UpdateTimer, RemoveTimer, GetAppInfo, CheckForUpdate, InstallUpdate } from '../wailsjs/go/app/App';
 import { EventsOn, BrowserOpenURL } from '../wailsjs/runtime/runtime';
-import { breakdown } from './countdown';
+import { breakdown, msUntilNextSecond } from './countdown';
+import { createTimerList } from './timer-list';
 import { createUpdateBanner } from './update-banner';
-import { FONT_SCALE_STEP, clampFontScale, parseFontScale } from './zoom';
+import { FONT_SCALE_MAX, FONT_SCALE_MIN, FONT_SCALE_STEP, clampFontScale, parseFontScale, zoomShortcut } from './zoom';
 
 const timerRows = document.getElementById('timer-rows');
 const emptyState = document.getElementById('empty-state');
+const tableWrap = document.getElementById('table-wrap');
 const addTimerBtn = document.getElementById('add-timer-btn');
 const zoomOutBtn = document.getElementById('zoom-out-btn');
 const zoomInBtn = document.getElementById('zoom-in-btn');
@@ -39,66 +41,89 @@ let editingID = null;
 // WebView bridge every second just to redraw numbers JS can derive itself.
 let latestTimers = [];
 
+const renderRows = createTimerList({
+    doc: document,
+    tbody: timerRows,
+    onEdit: openEdit,
+    onRemove: removeTimer,
+});
+
 function tick() {
     const now = Date.now();
-    render(latestTimers.map((t) => ({ ...t, ...breakdown(t.target, now) })));
+    const timers = latestTimers.map((t) => ({ ...t, ...breakdown(t.target, now) }));
+    emptyState.hidden = timers.length > 0;
+    tableWrap.hidden = timers.length === 0;
+    renderRows(timers);
 }
 
 function setTimers(timers) {
-    latestTimers = timers;
+    latestTimers = timers ?? [];
     tick();
 }
 
-function render(timers) {
-    timerRows.innerHTML = '';
-    emptyState.hidden = timers.length > 0;
+// The countdown redraws just past every whole second (see
+// msUntilNextSecond), so all rows change together and in step with the
+// clock.
+function scheduleTick() {
+    setTimeout(() => {
+        tick();
+        scheduleTick();
+    }, msUntilNextSecond(Date.now()));
+}
 
-    for (const t of timers) {
-        const tr = document.createElement('tr');
-        if (t.expired) tr.classList.add('expired');
-
-        tr.appendChild(cell(t.name));
-        tr.appendChild(cell(t.days));
-        tr.appendChild(cell(t.hours));
-        tr.appendChild(cell(t.minutes));
-        tr.appendChild(cell(t.seconds));
-
-        // The flex row of buttons is a nested <div>, not styling on the <td>
-        // itself: setting display:flex directly on a table cell overrides
-        // its default display:table-cell, which breaks it out of the
-        // table's row layout (in testing, this split each row's Actions
-        // cell onto its own visual band below the rest of that row).
-        const actionsCell = document.createElement('td');
-        const actions = document.createElement('div');
-        actions.className = 'actions-cell';
-
-        const editBtn = document.createElement('button');
-        editBtn.className = 'icon-btn';
-        editBtn.type = 'button';
-        editBtn.textContent = '✎';
-        editBtn.setAttribute('aria-label', 'Edit timer');
-        editBtn.addEventListener('click', () => openEdit(t));
-
-        const removeBtn = document.createElement('button');
-        removeBtn.className = 'icon-btn danger';
-        removeBtn.type = 'button';
-        removeBtn.textContent = '✕';
-        removeBtn.setAttribute('aria-label', 'Remove timer');
-        removeBtn.addEventListener('click', () => removeTimer(t));
-
-        actions.appendChild(editBtn);
-        actions.appendChild(removeBtn);
-        actionsCell.appendChild(actions);
-        tr.appendChild(actionsCell);
-
-        timerRows.appendChild(tr);
+// Settings live in localStorage, which can be unavailable (e.g. a
+// locked-down webview profile). Losing a saved preference isn't worth
+// failing over, so both helpers swallow storage errors.
+function readSetting(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
     }
 }
 
-function cell(text) {
-    const td = document.createElement('td');
-    td.textContent = text;
-    return td;
+function writeSetting(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // see above
+    }
+}
+
+// Modal layers (timer form, About, confirm dialog). Opening one remembers
+// what had focus, closing it gives focus back; Tab stays inside the topmost
+// open layer.
+const layers = [];
+
+function openLayer(backdrop, focusTarget) {
+    layers.push({ backdrop, returnFocus: document.activeElement });
+    backdrop.hidden = false;
+    focusTarget.focus();
+}
+
+function closeLayer(backdrop) {
+    const i = layers.findIndex((l) => l.backdrop === backdrop);
+    backdrop.hidden = true;
+    if (i < 0) return;
+    const [layer] = layers.splice(i, 1);
+    if (layer.returnFocus?.isConnected) layer.returnFocus.focus();
+}
+
+function trapTab(ev) {
+    const top = layers.at(-1);
+    if (!top) return;
+    const focusable = [...top.backdrop.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => !el.hidden && !el.disabled);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (ev.shiftKey && document.activeElement === first) {
+        ev.preventDefault();
+        last.focus();
+    } else if (!ev.shiftKey && (document.activeElement === last || !top.backdrop.contains(document.activeElement))) {
+        ev.preventDefault();
+        first.focus();
+    }
 }
 
 // In-page replacement for window.confirm/alert: the native ones are titled
@@ -118,15 +143,14 @@ function showDialog({ title, message, okLabel = 'OK', cancelLabel = null }) {
     dialogOkBtn.textContent = okLabel;
     dialogCancelBtn.textContent = cancelLabel ?? '';
     dialogCancelBtn.hidden = cancelLabel === null;
-    dialogBackdrop.hidden = false;
-    dialogOkBtn.focus();
+    openLayer(dialogBackdrop, dialogOkBtn);
     return new Promise((resolve) => {
         dialogResolve = resolve;
     });
 }
 
 function closeDialog(result) {
-    dialogBackdrop.hidden = true;
+    closeLayer(dialogBackdrop);
     const resolve = dialogResolve;
     dialogResolve = null;
     if (resolve) resolve(result);
@@ -172,12 +196,12 @@ function clearError() {
 }
 
 function openModal() {
-    modalBackdrop.hidden = false;
-    nameInput.focus();
+    clearError();
+    openLayer(modalBackdrop, nameInput);
 }
 
 function closeModal() {
-    modalBackdrop.hidden = true;
+    closeLayer(modalBackdrop);
     clearError();
 }
 
@@ -205,24 +229,27 @@ function openEdit(t) {
 // just reflows on its own.
 const FONT_SCALE_STORAGE_KEY = 'fontScale';
 
+// Rounded to one decimal so repeated 0.1 steps don't accumulate float error
+// (0.1 + 0.2 = 0.30000000000000004) in the saved value.
 function applyFontScale(scale) {
-    scale = clampFontScale(scale);
+    scale = Math.round(clampFontScale(scale) * 10) / 10;
     document.documentElement.style.setProperty('--font-scale', scale);
-    try {
-        localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(scale));
-    } catch {
-        // Storage can be unavailable (e.g. a private/locked-down webview
-        // profile) — losing the saved zoom level across restarts isn't
-        // worth failing over.
-    }
+    writeSetting(FONT_SCALE_STORAGE_KEY, String(scale));
+    zoomOutBtn.disabled = scale <= FONT_SCALE_MIN;
+    zoomInBtn.disabled = scale >= FONT_SCALE_MAX;
 }
 
 function currentFontScale() {
-    return parseFontScale(localStorage.getItem(FONT_SCALE_STORAGE_KEY));
+    return parseFontScale(readSetting(FONT_SCALE_STORAGE_KEY));
 }
 
-zoomOutBtn.addEventListener('click', () => applyFontScale(currentFontScale() - FONT_SCALE_STEP));
-zoomInBtn.addEventListener('click', () => applyFontScale(currentFontScale() + FONT_SCALE_STEP));
+function zoomBy(action) {
+    if (action === 'reset') applyFontScale(1);
+    else applyFontScale(currentFontScale() + (action === 'in' ? FONT_SCALE_STEP : -FONT_SCALE_STEP));
+}
+
+zoomOutBtn.addEventListener('click', () => zoomBy('out'));
+zoomInBtn.addEventListener('click', () => zoomBy('in'));
 applyFontScale(currentFontScale());
 
 // Theme switch: light / dark / system. "system" removes data-theme so the
@@ -232,7 +259,7 @@ applyFontScale(currentFontScale());
 const THEME_STORAGE_KEY = 'theme';
 
 function storedTheme() {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    const stored = readSetting(THEME_STORAGE_KEY);
     return stored === 'light' || stored === 'dark' ? stored : 'system';
 }
 
@@ -243,14 +270,11 @@ function applyTheme(theme) {
         document.documentElement.removeAttribute('data-theme');
         theme = 'system';
     }
-    try {
-        localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-        // Same reasoning as the font-scale save above: losing the saved
-        // choice across restarts isn't worth failing over.
-    }
+    writeSetting(THEME_STORAGE_KEY, theme);
     for (const btn of themeSwitchBtns) {
-        btn.classList.toggle('active', btn.dataset.themeValue === theme);
+        const active = btn.dataset.themeValue === theme;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
     }
 }
 
@@ -273,17 +297,23 @@ function field(dl, term, value) {
 }
 
 async function openAbout() {
-    aboutBody.innerHTML = '';
-    const info = await GetAppInfo();
+    let info;
+    try {
+        info = await GetAppInfo();
+    } catch (err) {
+        await showDialog({ title: 'Error', message: `Could not load app info: ${err}` });
+        return;
+    }
+    aboutBody.replaceChildren();
     field(aboutBody, 'Version', info.version);
     field(aboutBody, 'Author', info.author);
     field(aboutBody, 'License', `${info.license} © ${info.year}`);
     aboutRepoLink.onclick = () => BrowserOpenURL(info.repoUrl);
-    aboutBackdrop.hidden = false;
+    openLayer(aboutBackdrop, aboutCloseBtn);
 }
 
 function closeAbout() {
-    aboutBackdrop.hidden = true;
+    closeLayer(aboutBackdrop);
 }
 
 aboutBtn.addEventListener('click', openAbout);
@@ -300,13 +330,28 @@ modalBackdrop.addEventListener('click', (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Escape') return;
-    if (!dialogBackdrop.hidden) {
-        closeDialog(false);
+    if (ev.key === 'Tab') {
+        trapTab(ev);
         return;
     }
-    if (!modalBackdrop.hidden) closeModal();
-    if (!aboutBackdrop.hidden) closeAbout();
+    if (ev.key === 'Escape') {
+        // Only the topmost layer closes, e.g. an error dialog over the form.
+        const top = layers.at(-1);
+        if (top?.backdrop === dialogBackdrop) closeDialog(false);
+        else if (top?.backdrop === modalBackdrop) closeModal();
+        else if (top?.backdrop === aboutBackdrop) closeAbout();
+        return;
+    }
+    const zoom = zoomShortcut(ev);
+    if (zoom) {
+        ev.preventDefault();
+        zoomBy(zoom);
+        return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'n' && layers.length === 0) {
+        ev.preventDefault();
+        openAdd();
+    }
 });
 
 timerForm.addEventListener('submit', async (ev) => {
@@ -323,6 +368,9 @@ timerForm.addEventListener('submit', async (ev) => {
         return;
     }
 
+    // Disabled while the call is in flight, so a double click (or Enter
+    // pressed twice) can't add the same timer twice.
+    modalSubmitBtn.disabled = true;
     try {
         if (editingID) {
             await UpdateTimer(editingID, nameInput.value, targetMs);
@@ -332,12 +380,16 @@ timerForm.addEventListener('submit', async (ev) => {
         closeModal();
     } catch (err) {
         showError(String(err));
+    } finally {
+        modalSubmitBtn.disabled = false;
     }
 });
 
 EventsOn('timers:updated', setTimers);
-GetTimers().then(setTimers);
-setInterval(tick, 1000);
+GetTimers()
+    .then(setTimers)
+    .catch((err) => showDialog({ title: 'Error', message: `Could not load timers: ${err}` }));
+scheduleTick();
 
 // Update check runs at startup and then every 10 minutes. The backend sends
 // the OS notification once per version.

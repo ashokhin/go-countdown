@@ -12,3 +12,21 @@ export function parseFontScale(stored) {
     const scale = parseFloat(stored);
     return Number.isFinite(scale) ? clampFontScale(scale) : 1;
 }
+
+// zoomShortcut maps a keydown event to a zoom action: Ctrl (Cmd on macOS)
+// with +/= zooms in, with - zooms out, with 0 resets. Anything else is null.
+export function zoomShortcut(ev) {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return null;
+    switch (ev.key) {
+        case '+':
+        case '=':
+            return 'in';
+        case '-':
+        case '_':
+            return 'out';
+        case '0':
+            return 'reset';
+        default:
+            return null;
+    }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FONT_SCALE_MAX, FONT_SCALE_MIN, clampFontScale, parseFontScale } from './zoom';
+import { FONT_SCALE_MAX, FONT_SCALE_MIN, clampFontScale, parseFontScale, zoomShortcut } from './zoom';
 
 describe('zoom', () => {
     it('keeps the scale within limits', () => {
@@ -13,5 +13,17 @@ describe('zoom', () => {
         expect(parseFontScale('99')).toBe(FONT_SCALE_MAX);
         expect(parseFontScale(null)).toBe(1);
         expect(parseFontScale('abc')).toBe(1);
+    });
+
+    it.each([
+        [{ ctrlKey: true, key: '=' }, 'in'],
+        [{ ctrlKey: true, key: '+' }, 'in'],
+        [{ metaKey: true, key: '-' }, 'out'],
+        [{ ctrlKey: true, key: '0' }, 'reset'],
+        [{ key: '+' }, null],
+        [{ ctrlKey: true, altKey: true, key: '0' }, null],
+        [{ ctrlKey: true, key: 'n' }, null],
+    ])('maps %o to %s', (ev, want) => {
+        expect(zoomShortcut(ev)).toBe(want);
     });
 });

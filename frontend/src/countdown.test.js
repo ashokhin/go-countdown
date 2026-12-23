@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breakdown } from './countdown';
+import { breakdown, msUntilNextSecond } from './countdown';
 
 describe('breakdown', () => {
     const now = 1_000_000;
@@ -15,5 +15,16 @@ describe('breakdown', () => {
 
     it.each([0, -5000])('is expired with zeros at %i ms left', (left) => {
         expect(breakdown(now + left, now)).toEqual({ expired: true, days: 0, hours: 0, minutes: 0, seconds: 0 });
+    });
+});
+
+describe('msUntilNextSecond', () => {
+    it.each([
+        [1_000_000, 1005],
+        [1_000_400, 605],
+        [1_000_999, 6],
+    ])('at %i waits %i ms', (now, wait) => {
+        expect(msUntilNextSecond(now)).toBe(wait);
+        expect((now + wait) % 1000).toBe(5);
     });
 });
